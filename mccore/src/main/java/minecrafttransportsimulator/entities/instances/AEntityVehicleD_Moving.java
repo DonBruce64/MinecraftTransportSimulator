@@ -8,6 +8,8 @@ import minecrafttransportsimulator.baseclasses.BezierCurve;
 import minecrafttransportsimulator.baseclasses.BoundingBox;
 import minecrafttransportsimulator.baseclasses.ComputedVariable;
 import minecrafttransportsimulator.baseclasses.Damage;
+import minecrafttransportsimulator.baseclasses.OrientedBoxCollision;
+import minecrafttransportsimulator.baseclasses.OrientedBoxCollision.CollisionRange;
 import minecrafttransportsimulator.baseclasses.Point3D;
 import minecrafttransportsimulator.baseclasses.RotationMatrix;
 import minecrafttransportsimulator.baseclasses.TowingConnection;
@@ -21,8 +23,6 @@ import minecrafttransportsimulator.blocks.tileentities.instances.TileEntityRoad;
 import minecrafttransportsimulator.entities.components.AEntityE_Interactable;
 import minecrafttransportsimulator.items.instances.ItemItem;
 import minecrafttransportsimulator.items.instances.ItemVehicle;
-import minecrafttransportsimulator.jsondefs.JSONCollisionBox;
-import minecrafttransportsimulator.jsondefs.JSONCollisionGroup;
 import minecrafttransportsimulator.jsondefs.JSONCollisionGroup.CollisionType;
 import minecrafttransportsimulator.mcinterface.AWrapperWorld;
 import minecrafttransportsimulator.mcinterface.IWrapperEntity;
@@ -113,6 +113,8 @@ abstract class AEntityVehicleD_Moving extends AEntityVehicleC_Colliding {
     private double pathingApplied;
 
     private final Point3D tempBoxPosition = new Point3D();
+    private final RotationMatrix blockCollisionRotation = new RotationMatrix();
+    private final RotationMatrix unrotatedCollisionBoxOrientation = new RotationMatrix();
     private final Point3D normalizedGroundVelocityVector = new Point3D();
     private final Point3D normalizedGroundHeadingVector = new Point3D();
     public final List<BoundingBox> allBlockCollisionBoxes = new ArrayList<>(); //Public so we can add ground device boxes to this set.
@@ -181,9 +183,14 @@ abstract class AEntityVehicleD_Moving extends AEntityVehicleC_Colliding {
             //Get how far above the ground the vehicle needs to be, and move it to that position.
             //First boost Y based on collision boxes.
             double furthestDownPoint = 0;
-            for (JSONCollisionGroup collisionGroup : definition.collisionGroups) {
-                for (JSONCollisionBox collisionBox : collisionGroup.collisions) {
-                    furthestDownPoint = Math.min(collisionBox.pos.y - collisionBox.height / 2F, furthestDownPoint);
+            for (List<BoundingBox> group : definitionCollisionBoxes) {
+                for (BoundingBox box : group) {
+                    if (box.isOBB() && box.collisionTypes.contains(CollisionType.BLOCK)) {
+                        box.updateToEntity(this, null);
+                        furthestDownPoint = Math.min(box.getMinY() - position.y, furthestDownPoint);
+                    } else {
+                        furthestDownPoint = Math.min(box.localCenter.y - box.definition.height / 2F, furthestDownPoint);
+                    }
                 }
             }
 
@@ -265,42 +272,65 @@ abstract class AEntityVehicleD_Moving extends AEntityVehicleC_Colliding {
                     //Choose the highest support so stepping across boxes cannot snap us back to a lower one.
                     BoundingBox entityBounds = entity.getBounds();
                     entityBounds.heightRadius += 0.25;
-                    BoundingBox supportingBox = null;
+                    double supportHeight = Double.NEGATIVE_INFINITY;
+                    OrientedBoxCollision supportingCollision = null;
+                    Point3D entityFeet = entity.getPosition();
                     Point3D entityVelocity = entity.getVelocity();
                     for (BoundingBox box : allCollisionBoxes) {
                         if (box.collisionTypes.contains(CollisionType.ENTITY) && entityBounds.intersects(box)) {
-                            //If the entity is within 0.5 units of the top of the box, we can move them.
-                            //If not, they are just colliding and not on top of the entity and we should leave them be.
-                            double entityBottomDelta = box.globalCenter.y + box.heightRadius - entity.getPosition().y;
+                            double top = box.getMaxY();
+                            double bottom = box.getMinY();
+                            OrientedBoxCollision orientedCollision = null;
+                            if (box.isOBB()) {
+                                orientedCollision = new OrientedBoxCollision(box);
+                                CollisionRange range = orientedCollision.getCollisionRange(1, entityBounds);
+                                if (range == null || !range.overlaps()) {
+                                    continue;
+                                }
+                                top = entityBounds.getMinY() + range.max;
+                                bottom = entityBounds.getMaxY() + range.min;
+                            }
+                            //Only carry entities whose feet are near the highest surface under their footprint.
+                            double entityBottomDelta = top - entityFeet.y;
                             if (entityBottomDelta >= -0.5 && entityBottomDelta <= 0.5) {
-                                //Only move the entity if it's going slow or in the delta.  Don't move if it's going fast as they might have jumped.
-                                double entityTopDelta = entity.getPosition().y + (entityBounds.heightRadius - 0.25) * 2 - (box.globalCenter.y - box.heightRadius);
+                                double entityTopDelta = entityFeet.y + (entityBounds.heightRadius - 0.25) * 2 - bottom;
                                 //An upward-moving entity near the underside must not be lifted onto the box.
-                                if (entityVelocity.y <= 0 || (entityVelocity.y < entityBottomDelta && entityBottomDelta <= entityTopDelta)) {
-                                    if (supportingBox == null || box.globalCenter.y + box.heightRadius > supportingBox.globalCenter.y + supportingBox.heightRadius) {
-                                        supportingBox = box;
-                                    }
+                                if (top > supportHeight && (entityVelocity.y <= 0 || (entityVelocity.y < entityBottomDelta && entityBottomDelta <= entityTopDelta))) {
+                                    supportHeight = top;
+                                    supportingCollision = orientedCollision;
                                 }
                             }
                         }
                     }
-                    if (supportingBox != null) {
+                    if (supportHeight != Double.NEGATIVE_INFINITY) {
                         //Get how much the entity moved the collision box the entity collided with so we know how much to move the entity.
                         //This lets entities "move along" with entities when touching a collision box.
-                        Point3D entityPositionVector = entity.getPosition().copy().subtract(position);
+                        Point3D entityPositionVector = entityFeet.copy().subtract(position);
                         Point3D startingAngles = entityPositionVector.copy().getAngles(true);
                         Point3D entityPositionDelta = entityPositionVector.copy();
                         entityPositionDelta.rotate(orientation).reOrigin(prevOrientation);
                         Point3D entityAngleDelta = entityPositionDelta.copy().getAngles(true).subtract(startingAngles);
 
                         entityPositionDelta.add(position).subtract(prevPosition);
-                        entityPositionDelta.subtract(entityPositionVector).add(entity.getPosition());
-                        //The box is already at its new height, so do not add vertical vehicle motion again.
-                        entityPositionDelta.y = supportingBox.globalCenter.y + supportingBox.heightRadius;
-                        //Keep downward motion so vanilla detects floor contact and preserves its grounded camera state.
-                        entity.setPosition(entityPositionDelta, true);
-                        entity.setYaw(entity.getYaw() + entityAngleDelta.y);
-                        entity.setBodyYaw(entity.getBodyYaw() + entityAngleDelta.y);
+                        entityPositionDelta.subtract(entityPositionVector).add(entityFeet);
+                        if (supportingCollision != null) {
+                            //Find the surface beneath the new footprint after carrying the entity along.
+                            double dx = entityPositionDelta.x - entityFeet.x;
+                            double dz = entityPositionDelta.z - entityFeet.z;
+                            CollisionRange range = supportingCollision.getCollisionRange(1, entityBounds.getMinX() + dx, entityBounds.getMinY(), entityBounds.getMinZ() + dz,
+                                                                                          entityBounds.getMaxX() + dx, entityBounds.getMaxY(), entityBounds.getMaxZ() + dz);
+                            supportHeight = range != null ? entityBounds.getMinY() + range.max : Double.NEGATIVE_INFINITY;
+                        }
+                        if (supportHeight != Double.NEGATIVE_INFINITY) {
+                            //The surface is already at its new height. Keep downward motion for vanilla's floor checks.
+                            entityPositionDelta.y = supportHeight;
+                            //A slope can continue below the terrain. Only carry the entity if its new position is clear.
+                            if (supportingCollision == null || !entity.hasBlockCollisionAt(entityPositionDelta)) {
+                                entity.setPosition(entityPositionDelta, true);
+                                entity.setYaw(entity.getYaw() + entityAngleDelta.y);
+                                entity.setBodyYaw(entity.getBodyYaw() + entityAngleDelta.y);
+                            }
+                        }
                     }
 
                     //Use the actual bounds after carrying, so a floor contact does not skip adjacent walls or ceilings.
@@ -308,6 +338,12 @@ abstract class AEntityVehicleD_Moving extends AEntityVehicleC_Colliding {
                     boolean movingUp = entity.getVelocity().y > 0;
                     for (BoundingBox box : allCollisionBoxes) {
                         if (box.collisionTypes.contains(CollisionType.ENTITY) && entityBounds.intersects(box)) {
+                            if (box.isOBB()) {
+                                if (correctOrientedEntityCollision(entity, entityBounds, box, movingUp)) {
+                                    entityBounds = entity.getBounds();
+                                }
+                                continue;
+                            }
                             Point3D entityPosition = entity.getPosition();
                             double topDepth = box.globalCenter.y + box.heightRadius - entityPosition.y;
                             double bottomDepth = entityPosition.y + entityBounds.heightRadius * 2 - (box.globalCenter.y - box.heightRadius);
@@ -339,6 +375,43 @@ abstract class AEntityVehicleD_Moving extends AEntityVehicleC_Colliding {
             }
             world.endProfiling();
         }
+    }
+
+    private boolean correctOrientedEntityCollision(IWrapperEntity entity, BoundingBox entityBounds, BoundingBox box, boolean movingUp) {
+        OrientedBoxCollision collision = new OrientedBoxCollision(box);
+        CollisionRange vertical = collision.getCollisionRange(1, entityBounds);
+        if (vertical == null || !vertical.overlaps() || (vertical.max <= 0.5 && !movingUp)) {
+            return false;
+        }
+        CollisionRange x = collision.getCollisionRange(0, entityBounds);
+        CollisionRange z = collision.getCollisionRange(2, entityBounds);
+        //The entity is inside the box. Find the nearest exit along each horizontal axis.
+        double depthX = x == null ? Double.POSITIVE_INFINITY : -x.min < x.max ? x.min : x.max;
+        double depthZ = z == null ? Double.POSITIVE_INFINITY : -z.min < z.max ? z.min : z.max;
+        double horizontalDepth = Math.min(Math.abs(depthX), Math.abs(depthZ));
+        double undersideDepth = -vertical.min;
+        Point3D entityPosition = entity.getPosition();
+        if (movingUp && undersideDepth <= 0.5 && undersideDepth < vertical.max && undersideDepth <= horizontalDepth) {
+            entityPosition.y = Math.nextDown(entityPosition.y + vertical.min);
+            if (entity.hasBlockCollisionAt(entityPosition)) {
+                return false;
+            }
+            entity.correctCeilingPosition(entityPosition.y);
+            return true;
+        }
+        if (vertical.max > 0.5 && horizontalDepth <= 0.5 && horizontalDepth < undersideDepth) {
+            if (Math.abs(depthX) <= Math.abs(depthZ)) {
+                entityPosition.x = Math.nextAfter(entityPosition.x + depthX, Math.copySign(Double.POSITIVE_INFINITY, depthX));
+            } else {
+                entityPosition.z = Math.nextAfter(entityPosition.z + depthZ, Math.copySign(Double.POSITIVE_INFINITY, depthZ));
+            }
+            if (entity.hasBlockCollisionAt(entityPosition)) {
+                return false;
+            }
+            entity.correctHorizontalPosition(entityPosition);
+            return true;
+        }
+        return false;
     }
 
     @Override
@@ -890,6 +963,7 @@ abstract class AEntityVehicleD_Moving extends AEntityVehicleC_Colliding {
                     }
                     groundDeviceCollective.updateCollisions(false);
                 }
+                Point3D groundMotionBeforeRotation = groundMotion.copy();
                 if (!groundDeviceCollective.isBlockedVertically() && (fallingDown || towedByConnection != null)) {
                     world.beginProfiling("GroundHandlingPitch", false);
                     groundDeviceCollective.performPitchCorrection(groundMotion);
@@ -903,6 +977,11 @@ abstract class AEntityVehicleD_Moving extends AEntityVehicleC_Colliding {
                     if (maxTiltAngleVar.currentValue != 0) {
                         rotation.angles.z = -orientation.angles.z - maxTiltAngleVar.currentValue * 2.0 * Math.min(0.5, velocity / 2D) * getSteeringAngle();
                     }
+                }
+                if (isOrientedRotationBlocked()) {
+                    rotation.setToZero();
+                    rotation.angles.set(0, 0, 0);
+                    groundMotion.set(groundMotionBeforeRotation);
                 }
             }
 
@@ -1063,14 +1142,54 @@ abstract class AEntityVehicleD_Moving extends AEntityVehicleC_Colliding {
      * Checks if we have a collided collision box.  If so, true is returned.
      */
     private boolean isCollisionBoxCollided() {
-        if (!ConfigSystem.settings.general.noclipVehicles.value && motion.length() > 0.001) {
+        if (!ConfigSystem.settings.general.noclipVehicles.value && !motion.isZero()) {
             boolean clearedCache = false;
+            boolean checkAxisAligned = motion.length() > 0.001;
             for (BoundingBox box : allBlockCollisionBoxes) {
-                tempBoxPosition.set(box.globalCenter).subtract(position).rotate(rotation).subtract(box.globalCenter).add(position).addScaled(motion, speedFactor);
-                if (!box.collidesWithLiquids && world.checkForCollisions(box, tempBoxPosition, !clearedCache, !world.isClient() && ConfigSystem.settings.damage.vehicleBlockBreaking.value)) {
+                if (box.collidesWithLiquids) {
+                    continue;
+                }
+                if (box.isOBB()) {
+                    tempBoxPosition.set(motion).scale(speedFactor);
+                } else if (checkAxisAligned) {
+                    tempBoxPosition.set(box.globalCenter).subtract(position).rotate(rotation).subtract(box.globalCenter).add(position).addScaled(motion, speedFactor);
+                } else {
+                    continue;
+                }
+                if (world.checkForCollisions(box, tempBoxPosition, !clearedCache, !world.isClient() && ConfigSystem.settings.damage.vehicleBlockBreaking.value)) {
                     return true;
                 }
                 clearedCache = true;
+            }
+        }
+        return false;
+    }
+
+    /** Checks the final rotation of block OBBs after the ground devices have adjusted pitch and roll. */
+    private boolean isOrientedRotationBlocked() {
+        if (ConfigSystem.settings.general.noclipVehicles.value || rotation.angles.isZero()) {
+            return false;
+        }
+        boolean clearCache = true;
+        for (BoundingBox box : allBlockCollisionBoxes) {
+            if (box.isOBB() && !box.collidesWithLiquids) {
+                if (clearCache) {
+                    //Vehicle rotation is local. Convert its delta to world axes for the already transformed boxes.
+                    blockCollisionRotation.set(orientation).multiply(rotation.updateToAngles()).multiplyTranspose(orientation);
+                    blockCollisionRotation.bypassAngles();
+                }
+                tempBoxPosition.set(box.globalCenter).subtract(position).rotate(blockCollisionRotation).add(position).subtract(box.globalCenter);
+                tempBoxPosition.addScaled(motion, speedFactor).add(groundMotion);
+                unrotatedCollisionBoxOrientation.set(box.orientation);
+                box.orientation.set(blockCollisionRotation).multiply(unrotatedCollisionBoxOrientation);
+                try {
+                    if (world.checkForCollisions(box, tempBoxPosition, clearCache, !world.isClient() && ConfigSystem.settings.damage.vehicleBlockBreaking.value)) {
+                        return true;
+                    }
+                } finally {
+                    box.orientation.set(unrotatedCollisionBoxOrientation);
+                }
+                clearCache = false;
             }
         }
         return false;
@@ -1174,6 +1293,9 @@ abstract class AEntityVehicleD_Moving extends AEntityVehicleC_Colliding {
         //Check the rotation.
         if (!rotation.angles.isZero()) {
             for (BoundingBox box : allBlockCollisionBoxes) {
+                if (box.isOBB()) {
+                    continue;
+                }
                 tempBoxPosition.set(box.globalCenter).subtract(position).rotate(rotation).add(position).addScaled(motion, speedFactor);
                 if (box.updateCollisions(world, tempBoxPosition.subtract(box.globalCenter), false)) {
                     rotation.setToZero();

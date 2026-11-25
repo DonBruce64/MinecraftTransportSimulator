@@ -14,6 +14,7 @@ import minecrafttransportsimulator.baseclasses.BlockHitResult;
 import minecrafttransportsimulator.baseclasses.BoundingBox;
 import minecrafttransportsimulator.baseclasses.ColorRGB;
 import minecrafttransportsimulator.baseclasses.Damage;
+import minecrafttransportsimulator.baseclasses.OrientedBoxCollision;
 import minecrafttransportsimulator.baseclasses.Point3D;
 import minecrafttransportsimulator.blocks.components.ABlockBase;
 import minecrafttransportsimulator.blocks.components.ABlockBase.Axis;
@@ -104,6 +105,7 @@ public class WrapperWorld extends AWrapperWorld {
     private final Map<UUID, Integer> ticksSincePlayerJoin = new HashMap<>();
     private final List<AxisAlignedBB> mutableCollidingAABBs = new ArrayList<>();
     private final Set<BlockPos> knownAirBlocks = new HashSet<>();
+    private AxisAlignedBB localPlayerBoundsBeforeTick;
 
     protected final World world;
     private final IWrapperNBT savedData;
@@ -549,25 +551,32 @@ public class WrapperWorld extends AWrapperWorld {
     @Override
     public void updateBoundingBoxCollisions(BoundingBox box, Point3D collisionMotion, boolean ignoreIfGreater) {
         AxisAlignedBB mcBox = WrapperWorld.convert(box);
+        OrientedBoxCollision orientedCollision = box.isOBB() ? new OrientedBoxCollision(box) : null;
+        // Some block shapes, such as fences, extend into neighboring cells.
+        int padding = orientedCollision != null ? 1 : 0;
         box.collidingBlockPositions.clear();
         mutableCollidingAABBs.clear();
-        for (int i = (int) Math.floor(mcBox.minX); i < Math.ceil(mcBox.maxX); ++i) {
-            for (int j = (int) Math.floor(mcBox.minY); j < Math.ceil(mcBox.maxY); ++j) {
-                for (int k = (int) Math.floor(mcBox.minZ); k < Math.ceil(mcBox.maxZ); ++k) {
+        for (int i = (int) Math.floor(mcBox.minX) - padding; i < Math.ceil(mcBox.maxX) + padding; ++i) {
+            for (int j = (int) Math.floor(mcBox.minY) - padding; j < Math.ceil(mcBox.maxY) + padding; ++j) {
+                for (int k = (int) Math.floor(mcBox.minZ) - padding; k < Math.ceil(mcBox.maxZ) + padding; ++k) {
                     BlockPos pos = new BlockPos(i, j, k);
                     if (world.isBlockLoaded(pos)) {
                         IBlockState state = world.getBlockState(pos);
                         if (state.getBlock().canCollideCheck(state, false) && state.getCollisionBoundingBox(world, pos) != null && state.getMaterial() != Material.LEAVES) {
                             int oldCollidingBlockCount = mutableCollidingAABBs.size();
                             state.addCollisionBoxToList(world, pos, mcBox, mutableCollidingAABBs, null, false);
-                            mutableCollidingAABBs.subList(oldCollidingBlockCount, mutableCollidingAABBs.size()).removeIf(colBox -> !intersectsForCollision(mcBox, colBox));
+                            mutableCollidingAABBs.subList(oldCollidingBlockCount, mutableCollidingAABBs.size()).removeIf(colBox ->
+                                orientedCollision == null ? !intersectsForCollision(mcBox, colBox) : !intersectsOrientedBox(orientedCollision, colBox));
                             if (mutableCollidingAABBs.size() > oldCollidingBlockCount) {
                                 box.collidingBlockPositions.add(new Point3D(i, j, k));
                             }
                         }
                         if (box.collidesWithLiquids && state.getMaterial().isLiquid()) {
-                            mutableCollidingAABBs.add(state.getBoundingBox(world, pos).offset(pos));
-                            box.collidingBlockPositions.add(new Point3D(i, j, k));
+                            AxisAlignedBB liquidBox = state.getBoundingBox(world, pos).offset(pos);
+                            if (orientedCollision == null || intersectsOrientedBox(orientedCollision, liquidBox)) {
+                                mutableCollidingAABBs.add(liquidBox);
+                                box.collidingBlockPositions.add(new Point3D(i, j, k));
+                            }
                         }
                     }
                 }
@@ -578,6 +587,10 @@ public class WrapperWorld extends AWrapperWorld {
         box.currentCollisionDepth.set(0D, 0D, 0D);
         double boxCollisionDepth;
         for (AxisAlignedBB colBox : mutableCollidingAABBs) {
+            if (orientedCollision != null) {
+                orientedCollision.updateCollisionDepth(colBox.minX, colBox.minY, colBox.minZ, colBox.maxX, colBox.maxY, colBox.maxZ, collisionMotion, box.currentCollisionDepth);
+                continue;
+            }
             if (collisionMotion.x > 0) {
                 boxCollisionDepth = mcBox.maxX - colBox.minX;
                 if (box.currentCollisionDepth.x < boxCollisionDepth) {
@@ -643,9 +656,11 @@ public class WrapperWorld extends AWrapperWorld {
         }
         mutableCollidingAABBs.clear();
         AxisAlignedBB mcBox = WrapperWorld.convertWithOffset(box, offset.x, offset.y, offset.z);
-        for (int i = (int) Math.floor(mcBox.minX); i < Math.ceil(mcBox.maxX); ++i) {
-            for (int j = (int) Math.floor(mcBox.minY); j < Math.ceil(mcBox.maxY); ++j) {
-                for (int k = (int) Math.floor(mcBox.minZ); k < Math.ceil(mcBox.maxZ); ++k) {
+        OrientedBoxCollision orientedCollision = box.isOBB() ? new OrientedBoxCollision(box, offset.x, offset.y, offset.z) : null;
+        int padding = orientedCollision != null ? 1 : 0;
+        for (int i = (int) Math.floor(mcBox.minX) - padding; i < Math.ceil(mcBox.maxX) + padding; ++i) {
+            for (int j = (int) Math.floor(mcBox.minY) - padding; j < Math.ceil(mcBox.maxY) + padding; ++j) {
+                for (int k = (int) Math.floor(mcBox.minZ) - padding; k < Math.ceil(mcBox.maxZ) + padding; ++k) {
                     BlockPos pos = new BlockPos(i, j, k);
                     if (!knownAirBlocks.contains(pos)) {
                         if (world.isBlockLoaded(pos)) {
@@ -654,22 +669,22 @@ public class WrapperWorld extends AWrapperWorld {
                                 if (state.getBlock().canCollideCheck(state, false) && state.getCollisionBoundingBox(world, pos) != null) {
                                     int oldCollidingBlockCount = mutableCollidingAABBs.size();
                                     state.addCollisionBoxToList(world, pos, mcBox, mutableCollidingAABBs, null, false);
-                                    mutableCollidingAABBs.subList(oldCollidingBlockCount, mutableCollidingAABBs.size()).removeIf(colBox -> !intersectsForCollision(mcBox, colBox));
+                                    mutableCollidingAABBs.subList(oldCollidingBlockCount, mutableCollidingAABBs.size()).removeIf(colBox ->
+                                        orientedCollision == null ? !intersectsForCollision(mcBox, colBox) : !intersectsOrientedBox(orientedCollision, colBox));
                                     if (mutableCollidingAABBs.size() > oldCollidingBlockCount) {
                                         return true;
                                     }
-                                } else {
+                                } else if (!state.getMaterial().isLiquid()) {
                                     knownAirBlocks.add(pos);
                                 }
                                 if (box.collidesWithLiquids && state.getMaterial().isLiquid()) {
-                                    if (mcBox.intersects(state.getBoundingBox(world, pos).offset(pos))) {
+                                    AxisAlignedBB liquidBox = state.getBoundingBox(world, pos).offset(pos);
+                                    if (orientedCollision == null ? mcBox.intersects(liquidBox) : intersectsOrientedBox(orientedCollision, liquidBox)) {
                                         return true;
                                     }
                                 }
-                            } else if (breakLeaves) {
+                            } else if (breakLeaves && (orientedCollision == null || orientedCollision.intersects(i, j, k, i + 1, j + 1, k + 1))) {
                                 world.destroyBlock(pos, false);
-                            } else {
-                                knownAirBlocks.add(pos);
                             }
                         }
                     }
@@ -677,6 +692,10 @@ public class WrapperWorld extends AWrapperWorld {
             }
         }
         return false;
+    }
+
+    private static boolean intersectsOrientedBox(OrientedBoxCollision collision, AxisAlignedBB box) {
+        return collision.intersects(box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ);
     }
 
     private static boolean intersectsForCollision(AxisAlignedBB first, AxisAlignedBB second) {
@@ -1053,6 +1072,67 @@ public class WrapperWorld extends AWrapperWorld {
      */
     public static AxisAlignedBB convertWithOffset(BoundingBox box, double x, double y, double z) {
         return new AxisAlignedBB(x + box.getMinX(), y + box.getMinY(), z + box.getMinZ(), x + box.getMaxX(), y + box.getMaxY(), z + box.getMaxZ());
+    }
+
+    @SubscribeEvent
+    public void onIVPlayerTick(TickEvent.PlayerTickEvent event) {
+        EntityPlayer player = event.player;
+        if (player.world != world || !world.isRemote || !player.isUser()) {
+            return;
+        }
+        if (event.phase == Phase.START) {
+            localPlayerBoundsBeforeTick = player.getEntityBoundingBox();
+            return;
+        }
+
+        // The 1.12 player tick ends before the client sends its new position to the server.
+        AxisAlignedBB start = localPlayerBoundsBeforeTick;
+        localPlayerBoundsBeforeTick = null;
+        if (start == null || player.stepHeight <= 0 || player.isSpectator() || player.isRiding() || player.capabilities.isFlying || player.hasNoGravity()) {
+            return;
+        }
+        AxisAlignedBB destination = player.getEntityBoundingBox();
+        Point3D movement = new Point3D(destination.minX - start.minX, destination.minY - start.minY, destination.minZ - start.minZ);
+        if (movement.y > 0 || player.motionY > 0) {
+            return;
+        }
+
+        AxisAlignedBB sweep = start.expand(movement.x, movement.y, movement.z).grow(0, player.stepHeight, 0);
+        BoundingBox startBounds = null;
+        double adjustment = Double.NEGATIVE_INFINITY;
+        for (BuilderEntityExisting builder : world.getEntitiesWithinAABB(BuilderEntityExisting.class, sweep)) {
+            AxisAlignedBB collisionBounds = builder.getCollisionBoundingBox();
+            if (collisionBounds instanceof WrapperAABBCollective) {
+                for (BoundingBox box : ((WrapperAABBCollective) collisionBounds).getBoxes()) {
+                    if (box.isOBB()) {
+                        if (startBounds == null) {
+                            startBounds = new BoundingBox(new Point3D(start.minX, start.minY, start.minZ), new Point3D(start.maxX, start.maxY, start.maxZ));
+                        }
+                        double requestedY = Math.min(movement.y, player.motionY);
+                        adjustment = Math.max(adjustment, new OrientedBoxCollision(box).getGroundAdjustment(startBounds, movement, requestedY, player.stepHeight));
+                    }
+                }
+            }
+        }
+        if (adjustment == Double.NEGATIVE_INFINITY) {
+            return;
+        }
+
+        double applied = adjustment;
+        if (Math.abs(adjustment) > COLLISION_EPSILON) {
+            for (AxisAlignedBB collider : world.getCollisionBoxes(player, destination.expand(0, adjustment, 0))) {
+                applied = collider.calculateYOffset(destination, applied);
+            }
+            if (adjustment > 0 && applied < adjustment - COLLISION_EPSILON) {
+                return;
+            }
+        }
+        if (applied != 0) {
+            player.setEntityBoundingBox(destination.offset(0, applied, 0));
+            player.resetPositionToBB();
+        }
+        player.onGround = true;
+        player.fallDistance = 0;
     }
 
     @SubscribeEvent

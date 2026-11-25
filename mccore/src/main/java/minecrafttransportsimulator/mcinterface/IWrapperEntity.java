@@ -121,6 +121,11 @@ public interface IWrapperEntity {
     void setPosition(Point3D position, boolean onGround);
 
     /**
+     * Returns whether the entity's bounds would overlap a block collision shape at this position.
+     */
+    boolean hasBlockCollisionAt(Point3D position);
+
+    /**
      * Corrects the entity's X/Z position and stops horizontal velocity directed into the corrected faces.
      * Preserves its Y position, vertical velocity, ground state, and fall distance.
      */

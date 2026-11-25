@@ -37,6 +37,7 @@ import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.LeadItem;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.item.alchemy.Potion;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.player.AttackEntityEvent;
@@ -242,6 +243,12 @@ public class WrapperEntity implements IWrapperEntity {
         //Set fallDistance to 0 to prevent damage.
         entity.fallDistance = 0;
         entity.setOnGround(onGround);
+    }
+
+    @Override
+    public boolean hasBlockCollisionAt(Point3D position) {
+        AABB destination = entity.getBoundingBox().move(position.x - entity.getX(), position.y - entity.getY(), position.z - entity.getZ());
+        return entity.level().getBlockCollisions(entity, destination.deflate(1.0E-7D)).iterator().hasNext();
     }
 
     @Override

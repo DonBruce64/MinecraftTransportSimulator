@@ -17,6 +17,7 @@ import minecrafttransportsimulator.baseclasses.BlockHitResult;
 import minecrafttransportsimulator.baseclasses.BoundingBox;
 import minecrafttransportsimulator.baseclasses.ColorRGB;
 import minecrafttransportsimulator.baseclasses.Damage;
+import minecrafttransportsimulator.baseclasses.OrientedBoxCollision;
 import minecrafttransportsimulator.baseclasses.Point3D;
 import minecrafttransportsimulator.blocks.components.ABlockBase;
 import minecrafttransportsimulator.blocks.components.ABlockBase.Axis;
@@ -558,21 +559,29 @@ public class WrapperWorld extends AWrapperWorld {
     public void updateBoundingBoxCollisions(BoundingBox box, Point3D collisionMotion, boolean ignoreIfGreater) {
         AABB mcBox = WrapperWorld.convert(box);
         VoxelShape mcShape = Shapes.create(mcBox);
+        OrientedBoxCollision orientedCollision = box.isOBB() ? new OrientedBoxCollision(box) : null;
+        // Some block shapes, such as fences, extend into neighboring cells.
+        int padding = orientedCollision != null ? 1 : 0;
         box.collidingBlockPositions.clear();
         mutableCollidingAABBs.clear();
-        for (int i = (int) Math.floor(mcBox.minX); i < Math.ceil(mcBox.maxX); ++i) {
-            for (int j = (int) Math.floor(mcBox.minY); j < Math.ceil(mcBox.maxY); ++j) {
-                for (int k = (int) Math.floor(mcBox.minZ); k < Math.ceil(mcBox.maxZ); ++k) {
+        for (int i = (int) Math.floor(mcBox.minX) - padding; i < Math.ceil(mcBox.maxX) + padding; ++i) {
+            for (int j = (int) Math.floor(mcBox.minY) - padding; j < Math.ceil(mcBox.maxY) + padding; ++j) {
+                for (int k = (int) Math.floor(mcBox.minZ) - padding; k < Math.ceil(mcBox.maxZ) + padding; ++k) {
                     BlockPos pos = new BlockPos(i, j, k);
-                    if (!world.isEmptyBlock(pos)) {
+                    if ((orientedCollision == null || world.isLoaded(pos)) && !world.isEmptyBlock(pos)) {
                         BlockState state = world.getBlockState(pos);
                         VoxelShape collisionShape = state.getCollisionShape(world, pos).move(i, j, k);
+                        int firstShape = mutableCollidingAABBs.size();
                         if (!collisionShape.isEmpty() && Shapes.joinIsNotEmpty(mcShape, collisionShape, BooleanOp.AND) && state.getMaterial() != Material.LEAVES) {
                             mutableCollidingAABBs.addAll(collisionShape.toAabbs());
-                            box.collidingBlockPositions.add(new Point3D(i, j, k));
                         }
                         if (box.collidesWithLiquids && state.getMaterial().isLiquid()) {
                             mutableCollidingAABBs.add(Shapes.block().bounds().move(pos));
+                        }
+                        if (orientedCollision != null && mutableCollidingAABBs.size() > firstShape) {
+                            mutableCollidingAABBs.subList(firstShape, mutableCollidingAABBs.size()).removeIf(shape -> !intersectsOrientedBox(orientedCollision, shape));
+                        }
+                        if (mutableCollidingAABBs.size() > firstShape) {
                             box.collidingBlockPositions.add(new Point3D(i, j, k));
                         }
                     }
@@ -584,6 +593,10 @@ public class WrapperWorld extends AWrapperWorld {
         box.currentCollisionDepth.set(0D, 0D, 0D);
         double boxCollisionDepth;
         for (AABB colBox : mutableCollidingAABBs) {
+            if (orientedCollision != null) {
+                orientedCollision.updateCollisionDepth(colBox.minX, colBox.minY, colBox.minZ, colBox.maxX, colBox.maxY, colBox.maxZ, collisionMotion, box.currentCollisionDepth);
+                continue;
+            }
             if (collisionMotion.x > 0) {
                 boxCollisionDepth = mcBox.maxX - colBox.minX;
                 if (box.currentCollisionDepth.x < boxCollisionDepth) {
@@ -650,29 +663,35 @@ public class WrapperWorld extends AWrapperWorld {
         mutableCollidingAABBs.clear();
         AABB mcBox = WrapperWorld.convertWithOffset(box, offset.x, offset.y, offset.z);
         VoxelShape mcShape = Shapes.create(mcBox);
-        for (int i = (int) Math.floor(mcBox.minX); i < Math.ceil(mcBox.maxX); ++i) {
-            for (int j = (int) Math.floor(mcBox.minY); j < Math.ceil(mcBox.maxY); ++j) {
-                for (int k = (int) Math.floor(mcBox.minZ); k < Math.ceil(mcBox.maxZ); ++k) {
+        OrientedBoxCollision orientedCollision = box.isOBB() ? new OrientedBoxCollision(box, offset.x, offset.y, offset.z) : null;
+        int padding = orientedCollision != null ? 1 : 0;
+        for (int i = (int) Math.floor(mcBox.minX) - padding; i < Math.ceil(mcBox.maxX) + padding; ++i) {
+            for (int j = (int) Math.floor(mcBox.minY) - padding; j < Math.ceil(mcBox.maxY) + padding; ++j) {
+                for (int k = (int) Math.floor(mcBox.minZ) - padding; k < Math.ceil(mcBox.maxZ) + padding; ++k) {
                     BlockPos pos = new BlockPos(i, j, k);
                     if (!knownAirBlocks.contains(pos)) {
                         if (world.isLoaded(pos)) {
                             BlockState state = world.getBlockState(pos);
                             VoxelShape collisionShape = state.getCollisionShape(world, pos).move(i, j, k);
-                            if (state.getMaterial() != Material.LEAVES) {
-                                if (collisionShape != null && !collisionShape.isEmpty() && Shapes.joinIsNotEmpty(mcShape, collisionShape, BooleanOp.AND)) {
+                            if (state.getMaterial() == Material.LEAVES) {
+                                if (breakLeaves && (orientedCollision == null || orientedCollision.intersects(i, j, k, i + 1, j + 1, k + 1))) {
+                                    world.destroyBlock(pos, false);
+                                }
+                            } else {
+                                if (!collisionShape.isEmpty() && Shapes.joinIsNotEmpty(mcShape, collisionShape, BooleanOp.AND)
+                                        && (orientedCollision == null || collisionShape.toAabbs().stream().anyMatch(shape -> intersectsOrientedBox(orientedCollision, shape)))) {
                                     return true;
-                                } else {
+                                }
+                                if (state.getMaterial().isLiquid()) {
+                                    if (box.collidesWithLiquids) {
+                                        AABB liquidBox = Shapes.block().bounds().move(pos);
+                                        if (orientedCollision == null ? mcBox.intersects(liquidBox) : intersectsOrientedBox(orientedCollision, liquidBox)) {
+                                            return true;
+                                        }
+                                    }
+                                } else if (collisionShape.isEmpty()) {
                                     knownAirBlocks.add(pos);
                                 }
-                                if (box.collidesWithLiquids && state.getMaterial().isLiquid()) {
-                                    if (mcBox.intersects(Shapes.block().bounds().move(pos))) {
-                                        return true;
-                                    }
-                                }
-                            } else if (breakLeaves) {
-                                world.destroyBlock(pos, false);
-                            } else {
-                                knownAirBlocks.add(pos);
                             }
                         }
                     }
@@ -680,6 +699,10 @@ public class WrapperWorld extends AWrapperWorld {
             }
         }
         return false;
+    }
+
+    private static boolean intersectsOrientedBox(OrientedBoxCollision collision, AABB box) {
+        return collision.intersects(box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ);
     }
 
     @Override

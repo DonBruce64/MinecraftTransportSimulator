@@ -7,6 +7,7 @@ import javax.annotation.Nullable;
 
 import minecrafttransportsimulator.baseclasses.BoundingBox;
 import minecrafttransportsimulator.baseclasses.BoundingBoxHitResult;
+import minecrafttransportsimulator.baseclasses.OrientedBoxCollision;
 import minecrafttransportsimulator.baseclasses.Point3D;
 import minecrafttransportsimulator.entities.components.AEntityE_Interactable;
 import minecrafttransportsimulator.entities.components.AEntityF_Multipart;
@@ -62,7 +63,9 @@ class WrapperAABBCollective extends AxisAlignedBB {
     @Override
     public double calculateXOffset(AxisAlignedBB box, double offset) {
         for (BoundingBox testBox : getBoxes()) {
-            if (box.maxY > testBox.globalCenter.y - testBox.heightRadius + COLLISION_EPSILON && box.minY < testBox.globalCenter.y + testBox.heightRadius - COLLISION_EPSILON && box.maxZ > testBox.globalCenter.z - testBox.depthRadius + COLLISION_EPSILON && box.minZ < testBox.globalCenter.z + testBox.depthRadius - COLLISION_EPSILON) {
+            if (testBox.isOBB()) {
+                offset = new OrientedBoxCollision(testBox).clipMovement(0, offset, box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ);
+            } else if (box.maxY > testBox.globalCenter.y - testBox.heightRadius + COLLISION_EPSILON && box.minY < testBox.globalCenter.y + testBox.heightRadius - COLLISION_EPSILON && box.maxZ > testBox.globalCenter.z - testBox.depthRadius + COLLISION_EPSILON && box.minZ < testBox.globalCenter.z + testBox.depthRadius - COLLISION_EPSILON) {
                 if (offset > 0.0D) {
                     //Positive offset, box.maxX <= this.minX.
                     double collisionDepth = testBox.globalCenter.x - testBox.widthRadius - box.maxX;
@@ -84,7 +87,9 @@ class WrapperAABBCollective extends AxisAlignedBB {
     @Override
     public double calculateYOffset(AxisAlignedBB box, double offset) {
         for (BoundingBox testBox : getBoxes()) {
-            if (box.maxX > testBox.globalCenter.x - testBox.widthRadius + COLLISION_EPSILON && box.minX < testBox.globalCenter.x + testBox.widthRadius - COLLISION_EPSILON && box.maxZ > testBox.globalCenter.z - testBox.depthRadius + COLLISION_EPSILON && box.minZ < testBox.globalCenter.z + testBox.depthRadius - COLLISION_EPSILON) {
+            if (testBox.isOBB()) {
+                offset = new OrientedBoxCollision(testBox).clipMovement(1, offset, box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ);
+            } else if (box.maxX > testBox.globalCenter.x - testBox.widthRadius + COLLISION_EPSILON && box.minX < testBox.globalCenter.x + testBox.widthRadius - COLLISION_EPSILON && box.maxZ > testBox.globalCenter.z - testBox.depthRadius + COLLISION_EPSILON && box.minZ < testBox.globalCenter.z + testBox.depthRadius - COLLISION_EPSILON) {
                 if (offset > 0.0D) {
                     //Positive offset, box.maxX <= this.minX.
                     double collisionDepth = testBox.globalCenter.y - testBox.heightRadius - box.maxY;
@@ -106,7 +111,9 @@ class WrapperAABBCollective extends AxisAlignedBB {
     @Override
     public double calculateZOffset(AxisAlignedBB box, double offset) {
         for (BoundingBox testBox : getBoxes()) {
-            if (box.maxX > testBox.globalCenter.x - testBox.widthRadius + COLLISION_EPSILON && box.minX < testBox.globalCenter.x + testBox.widthRadius - COLLISION_EPSILON && box.maxY > testBox.globalCenter.y - testBox.heightRadius + COLLISION_EPSILON && box.minY < testBox.globalCenter.y + testBox.heightRadius - COLLISION_EPSILON) {
+            if (testBox.isOBB()) {
+                offset = new OrientedBoxCollision(testBox).clipMovement(2, offset, box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ);
+            } else if (box.maxX > testBox.globalCenter.x - testBox.widthRadius + COLLISION_EPSILON && box.minX < testBox.globalCenter.x + testBox.widthRadius - COLLISION_EPSILON && box.maxY > testBox.globalCenter.y - testBox.heightRadius + COLLISION_EPSILON && box.minY < testBox.globalCenter.y + testBox.heightRadius - COLLISION_EPSILON) {
                 if (offset > 0.0D) {
                     //Positive offset, box.maxX <= this.minX.
                     double collisionDepth = testBox.globalCenter.z - testBox.depthRadius - box.maxZ;

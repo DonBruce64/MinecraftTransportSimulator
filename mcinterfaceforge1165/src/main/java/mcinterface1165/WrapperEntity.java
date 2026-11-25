@@ -30,6 +30,7 @@ import net.minecraft.potion.Potion;
 import net.minecraft.util.DamageSource;
 import net.minecraft.util.EntityDamageSource;
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.text.ITextComponent;
 import net.minecraft.util.text.StringTextComponent;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
@@ -235,6 +236,12 @@ public class WrapperEntity implements IWrapperEntity {
         //Set fallDistance to 0 to prevent damage.
         entity.fallDistance = 0;
         entity.setOnGround(onGround);
+    }
+
+    @Override
+    public boolean hasBlockCollisionAt(Point3D position) {
+        AxisAlignedBB destination = entity.getBoundingBox().move(position.x - entity.getX(), position.y - entity.getY(), position.z - entity.getZ());
+        return entity.level.getBlockCollisions(entity, destination.deflate(1.0E-7D)).findAny().isPresent();
     }
 
     @Override

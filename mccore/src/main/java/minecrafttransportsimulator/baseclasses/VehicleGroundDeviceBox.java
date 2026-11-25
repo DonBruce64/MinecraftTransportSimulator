@@ -6,6 +6,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import minecrafttransportsimulator.baseclasses.OrientedBoxCollision.CollisionRange;
 import minecrafttransportsimulator.entities.components.AEntityF_Multipart;
 import minecrafttransportsimulator.entities.instances.APart;
 import minecrafttransportsimulator.entities.instances.EntityVehicleF_Physics;
@@ -432,21 +433,22 @@ public class VehicleGroundDeviceBox {
             if (!otherEntity.equals(vehicle) && vehicle.canCollideWith(otherEntity) && !otherEntity.collidedEntities.contains(vehicle) && otherEntity.encompassingBox.intersects(solidBox)) {
                 //We know we could have hit this entity.  Check if we actually did.
                 BoundingBox collidingBox = null;
-                double boxCollisionDepth;
+                boolean movingUp = collisionMotion.y > 0;
                 for (BoundingBox box : otherEntity.allCollisionBoxes) {
                     if (box.collisionTypes.contains(CollisionType.VEHICLE) && box.intersects(solidBox)) {
-                        if (collisionMotion.y > 0) {
-                            boxCollisionDepth = solidBox.globalCenter.y + solidBox.heightRadius - (box.globalCenter.y - box.getYRadius());
-                            if (boxCollisionDepth > solidBox.currentCollisionDepth.y) {
-                                solidBox.currentCollisionDepth.y = boxCollisionDepth;
-                                collidingBox = box;
+                        double boxCollisionDepth;
+                        if (box.isOBB()) {
+                            CollisionRange range = new OrientedBoxCollision(box).getCollisionRange(1, solidBox);
+                            if (range == null || !range.overlaps()) {
+                                continue;
                             }
+                            boxCollisionDepth = movingUp ? -range.min : -range.max;
                         } else {
-                            boxCollisionDepth = solidBox.globalCenter.y - solidBox.heightRadius - (box.globalCenter.y + box.getYRadius());
-                            if (boxCollisionDepth < solidBox.currentCollisionDepth.y) {
-                                solidBox.currentCollisionDepth.y = boxCollisionDepth;
-                                collidingBox = box;
-                            }
+                            boxCollisionDepth = movingUp ? solidBox.getMaxY() - box.getMinY() : solidBox.getMinY() - box.getMaxY();
+                        }
+                        if (movingUp ? boxCollisionDepth > solidBox.currentCollisionDepth.y : boxCollisionDepth < solidBox.currentCollisionDepth.y) {
+                            solidBox.currentCollisionDepth.y = boxCollisionDepth;
+                            collidingBox = box;
                         }
 
                     }

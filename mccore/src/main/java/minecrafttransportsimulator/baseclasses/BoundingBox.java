@@ -181,7 +181,7 @@ public class BoundingBox {
     public boolean isOBB() {
         if (groupDef != null && groupDef.isOBB) {
             for (CollisionType type : groupDef.collisionTypes) {
-                if (type != CollisionType.BULLET && type != CollisionType.ATTACK && type != CollisionType.VEHICLE && type != CollisionType.CLICK) {
+                if (type == CollisionType.EFFECTOR) {
                     return false;
                 }
             }
