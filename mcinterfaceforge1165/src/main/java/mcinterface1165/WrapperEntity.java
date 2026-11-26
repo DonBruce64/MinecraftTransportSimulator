@@ -239,6 +239,13 @@ public class WrapperEntity implements IWrapperEntity {
     }
 
     @Override
+    public void moveWithSupport(Point3D position) {
+        entity.setPos(position.x, position.y, position.z);
+        entity.fallDistance = 0;
+        entity.setOnGround(true);
+    }
+
+    @Override
     public boolean hasBlockCollisionAt(Point3D position) {
         AxisAlignedBB destination = entity.getBoundingBox().move(position.x - entity.getX(), position.y - entity.getY(), position.z - entity.getZ());
         return entity.level.getBlockCollisions(entity, destination.deflate(1.0E-7D)).findAny().isPresent();

@@ -161,8 +161,8 @@ public class BoundingBox {
         if (definition != null && definition.rot != null) {
             orientation.multiply(definition.rot);
         }
-        if (groupDef != null && (groupDef.collisionTypes.contains(CollisionType.ENTITY) || groupDef.collisionTypes.contains(CollisionType.VEHICLE))) {
-            //Need to round box to prevent floating-point errors for player and entity collision.
+        if (groupDef != null && !isOBB() && (groupDef.collisionTypes.contains(CollisionType.ENTITY) || groupDef.collisionTypes.contains(CollisionType.VEHICLE))) {
+            //Round vanilla AABB centers for entity collision. OBB contact tests use their own tolerance.
             globalCenter.x = ((int) (globalCenter.x / HITBOX_CLAMP)) * HITBOX_CLAMP;
             globalCenter.y = ((int) (globalCenter.y / HITBOX_CLAMP)) * HITBOX_CLAMP;
             globalCenter.z = ((int) (globalCenter.z / HITBOX_CLAMP)) * HITBOX_CLAMP;

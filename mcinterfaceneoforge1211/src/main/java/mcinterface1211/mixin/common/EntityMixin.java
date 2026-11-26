@@ -80,7 +80,9 @@ public abstract class EntityMixin {
     @Unique
     private List<VoxelShape> mts$collectVehicleCollisions(Entity entity, AABB movementBounds, AABB stepBounds) {
         List<VoxelShape> vehicleCollisions = null;
-        for (BuilderEntityExisting builder : entity.level().getEntitiesOfClass(BuilderEntityExisting.class, stepBounds)) {
+        // Minecraft stores each builder in the section containing its origin.
+        AABB searchBounds = stepBounds.inflate(entity.level().getMaxEntityRadius());
+        for (BuilderEntityExisting builder : entity.level().getEntitiesOfClass(BuilderEntityExisting.class, searchBounds)) {
             if (builder.collisionBoxes != null) {
                 for (BoundingBox box : builder.collisionBoxes.getBoxes()) {
                     boolean oriented = box.isOBB();

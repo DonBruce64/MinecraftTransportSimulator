@@ -101,29 +101,23 @@ public class BuilderEntityExisting extends ABuilderEntityBase {
                 if (entity instanceof AEntityE_Interactable) {
                     AEntityE_Interactable<?> interactable = ((AEntityE_Interactable<?>) entity);
 
-                    //Update AABBs.
-                    //We need to know if we need to increase the max world collision bounds to detect this entity.
-                    //Only do this after the first tick of the entity, as we might have some states that need updating
-                    //on that first tick that would cause bad maths.
-                    //We also do this only every second, as it prevents excess checks.
                     entity.world.beginProfiling("CollisionOverhead", true);
                     collisionBoxes = new WrapperAABBCollective(interactable, true);
                     //Set this to make collision checks work with the multiple collision points.
                     //We use the collision boxes as a wrapper here as we need a bounding box large enough to encompass both.
                     setBoundingBox(collisionBoxes);
                     interactAttackBoxes = new WrapperAABBCollective(interactable, false);
+                    BoundingBox encompassingBox = interactable.encompassingBox;
+                    double collisionRadius = Math.max(Math.max(encompassingBox.widthRadius, encompassingBox.depthRadius), encompassingBox.heightRadius);
+                    // Register the reach as soon as these bounds become available to collision queries.
+                    if (collisionRadius < AEntityE_Interactable.MAX_ENTITY_RADIUS) {
+                        level().increaseMaxEntityRadius(collisionRadius);
+                    }
                     if (entity instanceof EntityVehicleF_Physics && interactable.ticksExisted > 1 && interactable.ticksExisted % 20 == 0) {
                         mutableDims = EntityDimensions.scalable((float) Math.max(interactable.encompassingBox.widthRadius * 2F, interactable.encompassingBox.depthRadius * 2F), (float) interactable.encompassingBox.heightRadius * 2F);
-                        //Make sure the collision bounds for MC are big enough to collide with this entity.
-                        double maxEntityRadius = level().getMaxEntityRadius();
-                        if (maxEntityRadius < interactable.encompassingBox.widthRadius || maxEntityRadius < interactable.encompassingBox.heightRadius || maxEntityRadius < interactable.encompassingBox.depthRadius) {
-                            maxEntityRadius = Math.max(Math.max(interactable.encompassingBox.widthRadius, interactable.encompassingBox.depthRadius), interactable.encompassingBox.heightRadius);
-                            if (maxEntityRadius < AEntityE_Interactable.MAX_ENTITY_RADIUS) {
-                                level().increaseMaxEntityRadius(maxEntityRadius);
-                            } else {
-                                InterfaceManager.coreInterface.logError("Attempted to set the world entity max size to way too big of a number (" + maxEntityRadius + ") for " + entity + "  Removing entity from world as this is likely a pack error that will cause lots of TPS loss!");
-                                discard();
-                            }
+                        if (collisionRadius > level().getMaxEntityRadius()) {
+                            InterfaceManager.coreInterface.logError("Attempted to set the world entity max size to way too big of a number (" + collisionRadius + ") for " + entity + "  Removing entity from world as this is likely a pack error that will cause lots of TPS loss!");
+                            discard();
                         }
                     }
                     entity.world.endProfiling();

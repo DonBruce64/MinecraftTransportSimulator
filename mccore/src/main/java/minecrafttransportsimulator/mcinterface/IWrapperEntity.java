@@ -120,6 +120,11 @@ public interface IWrapperEntity {
      */
     void setPosition(Point3D position, boolean onGround);
 
+    /** Carries an unmounted entity with a moving collision surface. */
+    default void moveWithSupport(Point3D position) {
+        setPosition(position, true);
+    }
+
     /**
      * Returns whether the entity's bounds would overlap a block collision shape at this position.
      */
