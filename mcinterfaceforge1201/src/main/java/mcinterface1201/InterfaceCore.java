@@ -85,20 +85,16 @@ class InterfaceCore implements IInterfaceCore {
         //In NeoForge 1.21.1, mods are loaded via JPMS ModuleLayer. ModContainer no longer has getMod().
         //Use InterfaceLoader's classloader which sees all fat-jar'd resources (including pack assets).
         //This works because all pack resources are embedded in the same JAR as InterfaceLoader.
-        InterfaceLoader.LOGGER.error("Looking up mod " + modID);
         if (ModList.get().isLoaded(modID)) {
-            InterfaceLoader.LOGGER.error("found mod " + modID);
             InputStream stream = InterfaceLoader.class.getClassLoader().getResourceAsStream(cleanResource);
             if (stream != null) {
                 resourceLookupCache.put(resource, 1);
-                InterfaceLoader.LOGGER.error("lookup 1 " + resource);
                 return stream;
             }
             //Also try with leading slash via Class.getResourceAsStream (absolute path lookup).
             stream = InterfaceLoader.class.getResourceAsStream(absoluteResource);
             if (stream != null) {
                 resourceLookupCache.put(resource, 2);
-                InterfaceLoader.LOGGER.error("lookup 2 " + resource);
                 return stream;
             }
             if (modID.equals(InterfaceLoader.MODID)) {
@@ -107,13 +103,11 @@ class InterfaceCore implements IInterfaceCore {
                 stream = InterfaceManager.class.getResourceAsStream(resource);
                 if (stream != null) {
                     resourceLookupCache.put(resource, 3);
-                    InterfaceLoader.LOGGER.error("lookup 3 " + resource);
                     return stream;
                 }
                 stream = InterfaceManager.class.getClassLoader().getResourceAsStream(cleanResource);
                 if (stream != null) {
                     resourceLookupCache.put(resource, 4);
-                    InterfaceLoader.LOGGER.error("lookup 4 " + resource);
                     return stream;
                 }
             }
@@ -122,18 +116,15 @@ class InterfaceCore implements IInterfaceCore {
         InputStream stream = InterfaceLoader.class.getClassLoader().getResourceAsStream(cleanResource);
         if (stream != null) {
             resourceLookupCache.put(resource, 5);
-            InterfaceLoader.LOGGER.error("lookup 5 " + resource);
             return stream;
         }
         //Try to get a Minecraft texture, we use the classloader of the block class, since it's common to servers and clients.
         stream = Blocks.AIR.getClass().getResourceAsStream(resource);
         if (stream != null) {
             resourceLookupCache.put(resource, 6);
-            InterfaceLoader.LOGGER.error("lookup 6 " + resource);
             return stream;
         }
         resourceLookupCache.put(resource, -1);
-        InterfaceLoader.LOGGER.error("lookup -1 " + resource);
         return null;
     }
 
