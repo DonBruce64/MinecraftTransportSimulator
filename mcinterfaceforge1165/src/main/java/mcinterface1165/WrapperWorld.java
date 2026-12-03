@@ -90,6 +90,7 @@ import net.minecraft.world.Explosion;
 import net.minecraft.world.LightType;
 import net.minecraft.world.World;
 import net.minecraft.world.biome.Biome;
+import net.minecraft.world.gen.Heightmap;
 import net.minecraft.world.server.ServerWorld;
 import net.minecraft.world.storage.DimensionSavedDataManager;
 import net.minecraftforge.common.IPlantable;
@@ -710,6 +711,20 @@ public class WrapperWorld extends AWrapperWorld {
     @Override
     public float getRainStrength(Point3D position) {
         return world.isRainingAt(new BlockPos(position.x, position.y + 1, position.z)) ? world.getRainLevel(1.0F) + world.getThunderLevel(1.0F) : 0.0F;
+    }
+
+    @Override
+    public boolean isSnowingAt(Point3D position) {
+        if (world.getRainLevel(1.0F) <= 0.0F) {
+            return false;
+        }
+        // Sample the air above the anchor, so a tile entity's own block does not obstruct it.
+        BlockPos pos = new BlockPos(position.x, position.y + 1, position.z);
+        if (!world.hasChunk(pos.getX() >> 4, pos.getZ() >> 4) || world.getHeight(Heightmap.Type.MOTION_BLOCKING, pos.getX(), pos.getZ()) > pos.getY()) {
+            return false;
+        }
+        Biome biome = world.getBiome(pos);
+        return biome.getPrecipitation() != Biome.RainType.NONE && biome.getTemperature(pos) < 0.15F;
     }
 
     @Override

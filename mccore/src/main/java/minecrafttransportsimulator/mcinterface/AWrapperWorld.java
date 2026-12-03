@@ -289,6 +289,11 @@ public abstract class AWrapperWorld extends EntityManager {
     public abstract float getRainStrength(Point3D position);
 
     /**
+     * Returns whether snow is currently falling at the position and can reach it from above.
+     */
+    public abstract boolean isSnowingAt(Point3D position);
+
+    /**
      * Returns the current temperature at the passed-in position.
      * Dependent on biome, and likely modified by mods that add new boimes.
      */

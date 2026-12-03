@@ -701,6 +701,20 @@ public class WrapperWorld extends AWrapperWorld {
     }
 
     @Override
+    public boolean isSnowingAt(Point3D position) {
+        if (world.getRainStrength(1.0F) <= 0.0F) {
+            return false;
+        }
+        // Sample the air above the anchor, so a tile entity's own block does not obstruct it.
+        BlockPos pos = new BlockPos(position.x, position.y + 1, position.z);
+        if (!world.isBlockLoaded(pos) || world.getPrecipitationHeight(pos).getY() > pos.getY()) {
+            return false;
+        }
+        Biome biome = world.getBiome(pos);
+        return (biome.canRain() || biome.getEnableSnow()) && biome.getTemperature(pos) < 0.15F;
+    }
+
+    @Override
     public float getTemperature(Point3D position) {
         BlockPos pos = new BlockPos(position.x, position.y, position.z);
         return world.getBiome(pos).getTemperature(pos);

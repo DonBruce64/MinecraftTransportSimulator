@@ -69,6 +69,7 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BonemealableBlock;
@@ -83,6 +84,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.SlabType;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.material.Material;
 import net.minecraft.world.level.material.MaterialColor;
 import net.minecraft.world.phys.AABB;
@@ -693,6 +695,20 @@ public class WrapperWorld extends AWrapperWorld {
     @Override
     public float getRainStrength(Point3D position) {
         return world.isRainingAt(new BlockPos(position.x, position.y + 1, position.z)) ? world.getRainLevel(1.0F) + world.getThunderLevel(1.0F) : 0.0F;
+    }
+
+    @Override
+    public boolean isSnowingAt(Point3D position) {
+        if (world.getRainLevel(1.0F) <= 0.0F) {
+            return false;
+        }
+        // Sample the air above the anchor, so a tile entity's own block does not obstruct it.
+        BlockPos pos = new BlockPos(position.x, position.y + 1, position.z);
+        if (!world.hasChunk(pos.getX() >> 4, pos.getZ() >> 4) || world.getHeight(Heightmap.Types.MOTION_BLOCKING, pos.getX(), pos.getZ()) > pos.getY()) {
+            return false;
+        }
+        Biome biome = world.getBiome(pos).value();
+        return biome.getPrecipitation() != Biome.Precipitation.NONE && biome.coldEnoughToSnow(pos);
     }
 
     @Override
