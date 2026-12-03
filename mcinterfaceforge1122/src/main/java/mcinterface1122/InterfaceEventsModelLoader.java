@@ -125,6 +125,7 @@ public class InterfaceEventsModelLoader {
                         if (blendingEnabled && DynamicLightSystem.isActive()) {
                             InterfaceRender.renderDynamicLightFrame(partialTicks);
                         } else {
+                            InterfaceClient.captureWorldProjection(partialTicks);
                             InterfaceRender.setCapturingBodies(true);
                         }
 

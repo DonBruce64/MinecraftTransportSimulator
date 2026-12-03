@@ -1,6 +1,5 @@
 package mcinterface1165.mixin.client;
 
-import net.minecraft.client.renderer.*;
 import net.minecraft.client.renderer.culling.ClippingHelper;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -12,12 +11,19 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import com.mojang.blaze3d.matrix.MatrixStack;
 
+import mcinterface1165.InterfaceClient;
 import mcinterface1165.InterfaceRender;
 import mcinterface1165.WrapperWorld;
 import minecrafttransportsimulator.baseclasses.Point3D;
 import minecrafttransportsimulator.rendering.dynamiclight.DynamicLightSystem;
 import minecrafttransportsimulator.systems.ConfigSystem;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.ActiveRenderInfo;
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.IRenderTypeBuffer;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.RenderTypeBuffers;
+import net.minecraft.client.renderer.WorldRenderer;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.block.BlockState;
 import net.minecraft.util.math.vector.Matrix4f;
@@ -38,7 +44,7 @@ public abstract class WorldRendererMixin {
      */
     @Inject(method = "renderLevel", at = @At(value = "HEAD"))
     public void inject_renderLevelDataGetter(MatrixStack pMatrixStack, float pPartialTicks, long pFinishTimeNano, boolean pDrawBlockOutline, ActiveRenderInfo pActiveRenderInfo, GameRenderer pGameRenderer, LightTexture pLightmap, Matrix4f pProjection, CallbackInfo ci) {
-        InterfaceRender.projectionMatrix = pProjection;
+        InterfaceClient.captureWorldProjection(pActiveRenderInfo, pMatrixStack.last().pose(), pProjection);
         InterfaceRender.capturedFrustum = capturedFrustum;
         InterfaceRender.startDynamicLightFrame();
     }
@@ -49,7 +55,6 @@ public abstract class WorldRendererMixin {
      */
     @Inject(method = "renderLevel", at = @At(value = "TAIL"))
     public void inject_renderLevelBlended(MatrixStack pMatrixStack, float pPartialTicks, long pFinishTimeNano, boolean pDrawBlockOutline, ActiveRenderInfo pActiveRenderInfo, GameRenderer pGameRenderer, LightTexture pLightmap, Matrix4f pProjection, CallbackInfo ci) {
-        InterfaceRender.projectionMatrix = pProjection;
         IRenderTypeBuffer.Impl irendertypebuffer$impl = renderBuffers.bufferSource();
         //Set camera offset point for later.
         Vector3d position = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
