@@ -643,6 +643,8 @@ public abstract class APart extends AEntityF_Multipart<JSONPart> {
             } else {
                 //Not a parent variable we know about, check for part variables.
                 switch (variable) {
+                    case ("temp_ambient"):
+                        return vehicleOn != null ? new ComputedVariable(this, variable, partialTicks -> vehicleOn.getAmbientTemperature(), false) : super.createComputedVariable(variable, createDefaultIfNotPresent);
                     case ("part_present"):
                         return new ComputedVariable(true);
                     case ("part_ismirrored"):

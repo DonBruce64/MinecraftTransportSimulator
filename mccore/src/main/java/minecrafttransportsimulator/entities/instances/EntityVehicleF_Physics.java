@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import minecrafttransportsimulator.baseclasses.AmbientTemperature;
 import minecrafttransportsimulator.baseclasses.BoundingBox;
 import minecrafttransportsimulator.baseclasses.ColorRGB;
 import minecrafttransportsimulator.baseclasses.ComputedVariable;
@@ -85,6 +86,7 @@ public class EntityVehicleF_Physics extends AEntityVehicleE_Powered {
     public double indicatedSpeed;
     private boolean hasRotors;
     private double trackAngle;
+    private final AmbientTemperature ambientTemperature = new AmbientTemperature();
     private final Point3D normalizedVelocityVector = new Point3D();
     private final Point3D verticalVector = new Point3D();
     private final Point3D sideVector = new Point3D();
@@ -811,12 +813,18 @@ public class EntityVehicleF_Physics extends AEntityVehicleE_Powered {
         }
     }
 
+    double getAmbientTemperature() {
+        return ambientTemperature.get(world, position, ticksExisted);
+    }
+
     @Override
     public ComputedVariable createComputedVariable(String variable, boolean createDefaultIfNotPresent) {
 
         //Not a part of a forwarded variable.  Just return new ComputedVariable(this, variable, partialTicks -> normally.
         switch (variable) {
             //Vehicle world state cases.
+            case ("temp_ambient"):
+                return new ComputedVariable(this, variable, partialTicks -> getAmbientTemperature(), false);
             case ("yaw"):
                 return new ComputedVariable(this, variable, partialTicks -> orientation.angles.y, false);
             case ("heading"):

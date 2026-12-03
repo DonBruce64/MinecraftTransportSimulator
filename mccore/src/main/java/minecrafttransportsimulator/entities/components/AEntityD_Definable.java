@@ -1068,6 +1068,8 @@ public abstract class AEntityD_Definable<JSONDefinition extends AJSONMultiModelP
                 return new ComputedVariable(this, variable, partialTicks -> Math.random() < 0.5 ? 0 : 1, true);
             case ("rain_strength"):
                 return new ComputedVariable(this, variable, partialTicks -> (int) world.getRainStrength(position), false);
+            case ("snow_strength"):
+                return new ComputedVariable(this, variable, partialTicks -> world.isSnowingAt(position) ? 1 : 0, false);
             case ("rain_sin"): {
                 return new ComputedVariable(this, variable, partialTicks -> {
                     int rainStrength = (int) world.getRainStrength(position);
