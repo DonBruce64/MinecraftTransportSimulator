@@ -1,5 +1,6 @@
 package mcinterface1165.mixin.client;
 
+import net.minecraft.client.renderer.culling.ClippingHelper;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -35,6 +36,8 @@ import net.minecraft.world.gen.Heightmap;
 public abstract class WorldRendererMixin {
     @Shadow
     private RenderTypeBuffers renderBuffers;
+    @Shadow
+    private ClippingHelper capturedFrustum;
 
     /**
      * Need this to grab variables used in the level rendering routine for the rendering routine.
@@ -42,6 +45,7 @@ public abstract class WorldRendererMixin {
     @Inject(method = "renderLevel", at = @At(value = "HEAD"))
     public void inject_renderLevelDataGetter(MatrixStack pMatrixStack, float pPartialTicks, long pFinishTimeNano, boolean pDrawBlockOutline, ActiveRenderInfo pActiveRenderInfo, GameRenderer pGameRenderer, LightTexture pLightmap, Matrix4f pProjection, CallbackInfo ci) {
         InterfaceClient.captureWorldProjection(pActiveRenderInfo, pMatrixStack.last().pose(), pProjection);
+        InterfaceRender.capturedFrustum = capturedFrustum;
         InterfaceRender.startDynamicLightFrame();
     }
 

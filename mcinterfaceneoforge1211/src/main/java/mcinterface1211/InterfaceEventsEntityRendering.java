@@ -1,5 +1,6 @@
 package mcinterface1211;
 
+import minecrafttransportsimulator.entities.instances.VehicleEntityCarrier;
 import org.lwjgl.glfw.GLFW;
 
 import com.mojang.blaze3d.platform.Window;
@@ -44,6 +45,7 @@ public class InterfaceEventsEntityRendering {
     public static final RotationMatrix cameraAdjustedOrientation = new RotationMatrix();
     private static final RotationMatrix cameraShakeRotation = new RotationMatrix();
     public static boolean adjustedCamera;
+    public static float[] listenerTransform;
     private static Player mcPlayer;
 
     private static int lastScreenWidth;
@@ -61,6 +63,10 @@ public class InterfaceEventsEntityRendering {
             cameraAdjustedOrientation.setToZero();
             float partialTicks = (float) event.getPartialTick();
             adjustedCamera = false;
+            double carriedYaw = VehicleEntityCarrier.updateClientPlayerFrame(partialTicks);
+            if (carriedYaw != 0) {
+                event.setYaw((float) (event.getYaw() - carriedYaw));
+            }
             if (CameraSystem.adjustCamera(player, cameraAdjustedPosition, cameraAdjustedOrientation, partialTicks)) {
                 //Camera adjustments occur backwards here.  Reverse order in the matrix.
                 //Also need to reverse sign of Y, since that's backwards in MC.
@@ -76,6 +82,17 @@ public class InterfaceEventsEntityRendering {
                 //setup() overwrites the position after this event returns.
                 adjustedCamera = true;
             }
+            listenerTransform = adjustedCamera ? new float[] {
+                    (float) cameraAdjustedPosition.x,
+                    (float) cameraAdjustedPosition.y,
+                    (float) cameraAdjustedPosition.z,
+                    (float) cameraAdjustedOrientation.m02,
+                    (float) cameraAdjustedOrientation.m12,
+                    (float) cameraAdjustedOrientation.m22,
+                    (float) cameraAdjustedOrientation.m01,
+                    (float) cameraAdjustedOrientation.m11,
+                    (float) cameraAdjustedOrientation.m21,
+            } : null;
             cameraShakeRotation.setToZero();
             if (CameraSystem.applyCameraShake(cameraShakeRotation)) {
                 cameraShakeRotation.convertToAngles();
