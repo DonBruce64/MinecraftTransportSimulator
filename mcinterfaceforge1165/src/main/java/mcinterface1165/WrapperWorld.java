@@ -113,7 +113,7 @@ import net.minecraftforge.items.IItemHandler;
  */
 
 public class WrapperWorld extends AWrapperWorld {
-    private static final AmbientTemperatureCompat AMBIENT_TEMPERATURE = new AmbientTemperatureCompat(World.class, Biome.class, BlockPos.class);
+    private static final AmbientTemperatureCompat AMBIENT_TEMPERATURE = new AmbientTemperatureCompat(World.class, Biome.class, BlockPos.class, Biome.class);
     private static final Map<World, WrapperWorld> worldWrappers = new HashMap<>();
     private final Map<UUID, BuilderEntityExisting> playerServerGunBuilders = new HashMap<>();
     private final Map<UUID, Integer> ticksSincePlayerJoin = new HashMap<>();
@@ -715,13 +715,18 @@ public class WrapperWorld extends AWrapperWorld {
 
     @Override
     public boolean isSnowingAt(Point3D position) {
-        if (world.getRainLevel(1.0F) <= 0.0F) {
+        boolean precipitating = world.getRainLevel(1.0F) > 0.0F;
+        if (!precipitating && !AMBIENT_TEMPERATURE.hasCustomSnowfall()) {
             return false;
         }
         // Sample the air above the anchor, so a tile entity's own block does not obstruct it.
         BlockPos pos = new BlockPos(position.x, position.y + 1, position.z);
         if (!world.hasChunk(pos.getX() >> 4, pos.getZ() >> 4) || world.getHeight(Heightmap.Type.MOTION_BLOCKING, pos.getX(), pos.getZ()) > pos.getY()) {
             return false;
+        }
+        Boolean snow = AMBIENT_TEMPERATURE.getCustomSnowfall(world, pos);
+        if (snow != null || !precipitating) {
+            return Boolean.TRUE.equals(snow);
         }
         Biome biome = world.getBiome(pos);
         return biome.getPrecipitation() != Biome.RainType.NONE && biome.getTemperature(pos) < 0.15F;

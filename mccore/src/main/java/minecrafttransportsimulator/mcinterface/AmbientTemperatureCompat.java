@@ -17,21 +17,31 @@ public final class AmbientTemperatureCompat {
     private final Class<?> levelType;
     private final Class<?> biomeType;
     private final Class<?> positionType;
+    private final EclipticSeasonsCompat eclipticSeasons;
     private volatile List<Provider> providers;
 
     public AmbientTemperatureCompat(Class<?> levelType, Class<?> biomeType, Class<?> positionType) {
+        this(levelType, biomeType, positionType, null);
+    }
+
+    public AmbientTemperatureCompat(Class<?> levelType, Class<?> biomeType, Class<?> positionType, Class<?> rawBiomeType) {
         this.levelType = levelType;
         this.biomeType = biomeType;
         this.positionType = positionType;
+        this.eclipticSeasons = rawBiomeType == null ? null : new EclipticSeasonsCompat(levelType, rawBiomeType, positionType);
     }
 
     public double getTemperature(Object level, Object position, Supplier<?> biome, DoubleSupplier vanilla) {
-        if (ConfigSystem.settings != null && ConfigSystem.settings.general.performModCompatFunctions.value) {
+        return getTemperature(level, position, biome, biome, vanilla);
+    }
+
+    public double getTemperature(Object level, Object position, Supplier<?> biome, Supplier<?> rawBiome, DoubleSupplier vanilla) {
+        if (compatEnabled()) {
             if (providers == null) {
                 loadProviders();
             }
             for (Provider provider : providers) {
-                double temperature = provider.getTemperature(level, position, biome);
+                double temperature = provider.getTemperature(level, position, biome, rawBiome, vanilla);
                 if (Double.isFinite(temperature)) {
                     return temperature;
                 }
@@ -40,37 +50,53 @@ public final class AmbientTemperatureCompat {
         return vanilla.getAsDouble();
     }
 
+    public boolean hasCustomSnowfall() {
+        return eclipticSeasons != null && compatEnabled() && eclipticSeasons.hasSnowfall();
+    }
+
+    /** Returns null when no optional weather provider applies at this position. */
+    public Boolean getCustomSnowfall(Object level, Object position) {
+        return hasCustomSnowfall() ? eclipticSeasons.getSnowfall(level, position) : null;
+    }
+
+    private static boolean compatEnabled() {
+        return ConfigSystem.settings != null && ConfigSystem.settings.general.performModCompatFunctions.value;
+    }
+
     private synchronized void loadProviders() {
         if (providers != null) {
             return;
         }
         List<Provider> loaded = new ArrayList<>();
-        // Prefer local temperature systems that already account for Serene Seasons.
-        // Serene Seasons on its own supplies a seasonal biome temperature.
+        // Prefer temperature systems that can account for shelter over seasonal biome readings.
         addProvider(loaded, "legendarysurvivaloverhaul", () -> {
             Method temperature = findMethod("sfiomn.legendarysurvivaloverhaul.api.temperature.TemperatureUtil", "getWorldTemperature", levelType, positionType);
-            return temperature == null ? null : (level, pos, biome) -> ((Number) temperature.invoke(null, level, pos)).doubleValue();
+            return temperature == null ? null : (level, pos, biome, rawBiome, vanilla) -> ((Number) temperature.invoke(null, level, pos)).doubleValue();
         });
         addProvider(loaded, "cold_sweat", () -> {
             Method modern = findMethod("com.momosoftworks.coldsweat.util.world.WorldHelper", "getTemperatureAt", levelType, positionType);
             Method temperature = modern != null ? modern
                 : findMethod("com.momosoftworks.coldsweat.api.util.Temperature", "getTemperatureAt", levelType, positionType);
             // Cold Sweat's world temperature is in MC units, with 25 Celsius degrees per MC unit.
-            return temperature == null ? null : (level, pos, biome) ->
+            return temperature == null ? null : (level, pos, biome, rawBiome, vanilla) ->
                 25 * ((Number) temperature.invoke(null, level, pos)).doubleValue();
         });
         addProvider(loaded, "toughasnails", () -> {
             String api = "toughasnails.api.temperature.TemperatureHelper";
             Method temperature = findMethod(api, "getTemperatureAtPos", levelType, positionType);
             Method enabled = findMethod(api, "isTemperatureEnabled");
-            return temperature == null || enabled == null ? null : (level, pos, biome) ->
+            return temperature == null || enabled == null ? null : (level, pos, biome, rawBiome, vanilla) ->
                 Boolean.TRUE.equals(enabled.invoke(null)) ? toCelsius((Enum<?>) temperature.invoke(null, level, pos)) : Double.NaN;
         });
+        if (eclipticSeasons != null) {
+            addProvider(loaded, EclipticSeasonsCompat.MOD_ID, () -> (level, pos, biome, rawBiome, vanilla) ->
+                eclipticSeasons.getTemperature(level, pos, rawBiome, vanilla));
+        }
         addProvider(loaded, "sereneseasons", () -> {
             Method modern = findMethod("sereneseasons.season.SeasonHooks", "getBiomeTemperature", levelType, biomeType, positionType);
             Method temperature = modern != null ? modern
                 : findMethod("sereneseasons.season.SeasonASMHelper", "getFloatTemperature", levelType, biomeType, positionType);
-            return temperature == null ? null : (level, pos, biome) ->
+            return temperature == null ? null : (level, pos, biome, rawBiome, vanilla) ->
                 25 * ((Number) temperature.invoke(null, level, biome.get(), pos)).floatValue() + 5;
         });
         providers = loaded;
@@ -88,7 +114,7 @@ public final class AmbientTemperatureCompat {
         }
     }
 
-    private static Method findMethod(String className, String method, Class<?>... parameters) {
+    static Method findMethod(String className, String method, Class<?>... parameters) {
         try {
             return Class.forName(className, false, AmbientTemperatureCompat.class.getClassLoader()).getMethod(method, parameters);
         } catch (ClassNotFoundException | NoSuchMethodException e) {
@@ -110,7 +136,7 @@ public final class AmbientTemperatureCompat {
     }
 
     private interface TemperatureReader {
-        double getTemperature(Object level, Object position, Supplier<?> biome) throws ReflectiveOperationException;
+        double getTemperature(Object level, Object position, Supplier<?> biome, Supplier<?> rawBiome, DoubleSupplier vanilla) throws ReflectiveOperationException;
     }
 
     private static final class Provider {
@@ -125,9 +151,9 @@ public final class AmbientTemperatureCompat {
 
         // Cold Sweat reuses a temporary entity for its world queries. Serialize IV's calls from
         // the client and the integrated server so they cannot move that entity during a reading.
-        private synchronized double getTemperature(Object level, Object position, Supplier<?> biome) {
+        private synchronized double getTemperature(Object level, Object position, Supplier<?> biome, Supplier<?> rawBiome, DoubleSupplier vanilla) {
             try {
-                return reader.getTemperature(level, position, biome);
+                return reader.getTemperature(level, position, biome, rawBiome, vanilla);
             } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
                 Throwable cause = e instanceof InvocationTargetException ? e.getCause() : e;
                 if (cause instanceof Error && !(cause instanceof LinkageError)) {
