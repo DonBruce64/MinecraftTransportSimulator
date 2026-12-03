@@ -3,6 +3,7 @@ package minecrafttransportsimulator.entities.instances;
 import java.util.ArrayList;
 import java.util.List;
 
+import minecrafttransportsimulator.baseclasses.AmbientTemperature;
 import minecrafttransportsimulator.baseclasses.BoundingBox;
 import minecrafttransportsimulator.baseclasses.ComputedVariable;
 import minecrafttransportsimulator.baseclasses.Damage;
@@ -52,7 +53,7 @@ public class PartEngine extends APart {
     private double desiredWheelVelocity;
     private double engineAxialVelocity;
     private float wheelFriction;
-    private double ambientTemp;
+    private final AmbientTemperature ambientTemperature = new AmbientTemperature();
     private double coolingFactor;
     private double engineTargetRPM;
     private double engineRotation;
@@ -294,7 +295,7 @@ public class PartEngine extends APart {
             }
 
             //Add cooling for ambient temp.
-            ambientTemp = (25 * world.getTemperature(position) + 5) * ConfigSystem.settings.general.engineBiomeTempFactor.value;
+            double ambientTemp = getEngineAmbientTemperature();
             if (running) {
                 coolingFactor = 0.001 * coolingCoefficientVar.currentValue - (superchargerEfficiencyVar.currentValue / 1000F) * (rpm / 2000F) + (vehicleOn.velocity / 1000F) * coolingCoefficientVar.currentValue;
             } else {
@@ -762,6 +763,10 @@ public class PartEngine extends APart {
         return ConfigSystem.settings.general.engineDimensionWhitelist.value.isEmpty() ? ConfigSystem.settings.general.engineDimensionBlacklist.value.contains(world.getName()) : !ConfigSystem.settings.general.engineDimensionWhitelist.value.contains(world.getName());
     }
 
+    private double getEngineAmbientTemperature() {
+        return vehicleOn != null ? ambientTemperature.get(world, position, ticksExisted) * ConfigSystem.settings.general.engineBiomeTempFactor.value : 0;
+    }
+
     @Override
     public void updatePartList() {
         super.updatePartList();
@@ -863,7 +868,7 @@ public class PartEngine extends APart {
             case ("engine_temp"):
                 return new ComputedVariable(this, variable, partialTicks -> temp, false);
             case ("engine_temp_ambient"):
-                return new ComputedVariable(this, variable, partialTicks -> ambientTemp, false);
+                return new ComputedVariable(this, variable, partialTicks -> getEngineAmbientTemperature(), false);
             case ("engine_pressure"):
                 return new ComputedVariable(this, variable, partialTicks -> pressure, false);
             case ("engine_gearshift"):

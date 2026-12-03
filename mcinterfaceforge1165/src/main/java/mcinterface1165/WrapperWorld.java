@@ -31,6 +31,7 @@ import minecrafttransportsimulator.entities.instances.PartSeat;
 import minecrafttransportsimulator.items.components.AItemBase;
 import minecrafttransportsimulator.items.components.AItemSubTyped;
 import minecrafttransportsimulator.jsondefs.AJSONMultiModelProvider;
+import minecrafttransportsimulator.mcinterface.AmbientTemperatureCompat;
 import minecrafttransportsimulator.mcinterface.AWrapperWorld;
 import minecrafttransportsimulator.mcinterface.IWrapperEntity;
 import minecrafttransportsimulator.mcinterface.IWrapperItemStack;
@@ -88,6 +89,7 @@ import net.minecraft.util.math.vector.Vector3d;
 import net.minecraft.world.Explosion;
 import net.minecraft.world.LightType;
 import net.minecraft.world.World;
+import net.minecraft.world.biome.Biome;
 import net.minecraft.world.server.ServerWorld;
 import net.minecraft.world.storage.DimensionSavedDataManager;
 import net.minecraftforge.common.IPlantable;
@@ -110,6 +112,7 @@ import net.minecraftforge.items.IItemHandler;
  */
 
 public class WrapperWorld extends AWrapperWorld {
+    private static final AmbientTemperatureCompat AMBIENT_TEMPERATURE = new AmbientTemperatureCompat(World.class, Biome.class, BlockPos.class);
     private static final Map<World, WrapperWorld> worldWrappers = new HashMap<>();
     private final Map<UUID, BuilderEntityExisting> playerServerGunBuilders = new HashMap<>();
     private final Map<UUID, Integer> ticksSincePlayerJoin = new HashMap<>();
@@ -713,6 +716,12 @@ public class WrapperWorld extends AWrapperWorld {
     public float getTemperature(Point3D position) {
         BlockPos pos = new BlockPos(position.x, position.y, position.z);
         return world.getBiome(pos).getTemperature(pos);
+    }
+
+    @Override
+    public double getAmbientTemperature(Point3D position) {
+        BlockPos pos = new BlockPos(position.x, position.y, position.z);
+        return AMBIENT_TEMPERATURE.getTemperature(world, pos, () -> world.getBiome(pos), () -> super.getAmbientTemperature(position));
     }
 
     @Override

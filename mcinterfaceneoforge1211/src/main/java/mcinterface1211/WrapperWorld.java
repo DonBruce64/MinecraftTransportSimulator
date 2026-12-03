@@ -37,6 +37,7 @@ import minecrafttransportsimulator.entities.instances.PartSeat;
 import minecrafttransportsimulator.items.components.AItemBase;
 import minecrafttransportsimulator.items.components.AItemSubTyped;
 import minecrafttransportsimulator.jsondefs.AJSONMultiModelProvider;
+import minecrafttransportsimulator.mcinterface.AmbientTemperatureCompat;
 import minecrafttransportsimulator.mcinterface.AWrapperWorld;
 import minecrafttransportsimulator.mcinterface.IWrapperEntity;
 import minecrafttransportsimulator.mcinterface.IWrapperItemStack;
@@ -48,6 +49,7 @@ import minecrafttransportsimulator.packets.instances.PacketWorldSavedDataUpdate;
 import minecrafttransportsimulator.packloading.PackParser;
 import minecrafttransportsimulator.systems.ConfigSystem;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.NbtAccounter;
@@ -119,6 +121,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
  */
 
 public class WrapperWorld extends AWrapperWorld {
+    private static final AmbientTemperatureCompat AMBIENT_TEMPERATURE = new AmbientTemperatureCompat(Level.class, Holder.class, BlockPos.class);
     private static final GameProfile BLOCK_PLACER_PROFILE = new GameProfile(UUID.nameUUIDFromBytes("mts:block_placer".getBytes(StandardCharsets.UTF_8)), "[MTS]");
     private static final Map<Level, WrapperWorld> worldWrappers = new HashMap<>();
     private final Map<UUID, BuilderEntityExisting> playerServerGunBuilders = new HashMap<>();
@@ -725,6 +728,12 @@ public class WrapperWorld extends AWrapperWorld {
     public float getTemperature(Point3D position) {
         BlockPos pos = BlockPos.containing(position.x, position.y, position.z);
         return ((BiomeMixin) ((Object) world.getBiome(pos).value())).invoke_getTemperature(pos);
+    }
+
+    @Override
+    public double getAmbientTemperature(Point3D position) {
+        BlockPos pos = BlockPos.containing(position.x, position.y, position.z);
+        return AMBIENT_TEMPERATURE.getTemperature(world, pos, () -> world.getBiome(pos), () -> super.getAmbientTemperature(position));
     }
 
     @Override
