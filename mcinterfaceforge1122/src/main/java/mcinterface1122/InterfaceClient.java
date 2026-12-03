@@ -10,15 +10,18 @@ import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
 
 import minecrafttransportsimulator.baseclasses.Point3D;
+import minecrafttransportsimulator.entities.components.AEntityD_Definable;
 import minecrafttransportsimulator.guis.components.AGUIBase;
 import minecrafttransportsimulator.guis.instances.GUIPackMissing;
 import minecrafttransportsimulator.entities.instances.EntityInventoryContainer;
+import minecrafttransportsimulator.mcinterface.AWrapperWorld;
 import minecrafttransportsimulator.mcinterface.IInterfaceClient;
 import minecrafttransportsimulator.mcinterface.IWrapperItemStack;
 import minecrafttransportsimulator.mcinterface.IWrapperNBT;
 import minecrafttransportsimulator.mcinterface.IWrapperPlayer;
 import minecrafttransportsimulator.mcinterface.InterfaceManager;
 import minecrafttransportsimulator.packloading.PackParser;
+import minecrafttransportsimulator.rendering.RenderableModelObject;
 import minecrafttransportsimulator.systems.CameraSystem.CameraMode;
 import minecrafttransportsimulator.systems.ConfigSystem;
 import minecrafttransportsimulator.systems.ControlSystem;
@@ -26,6 +29,7 @@ import net.minecraft.block.SoundType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.renderer.ActiveRenderInfo;
+import net.minecraft.client.resources.IReloadableResourceManager;
 import net.minecraft.client.util.ITooltipFlag;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
@@ -50,6 +54,21 @@ public class InterfaceClient implements IInterfaceClient {
     private static int ticksToCullingWarning = 200;
     private static BuilderEntityRenderForwarder activeFollower;
     private static int ticksSincePlayerJoin;
+
+    public static void registerResourceReloadListener() {
+        //Rebuild overlay renderables after F3+T so changed PNG dimensions and UV caches
+        //cannot survive a resource reload.  The implementation belongs in this client-only
+        //class so dedicated servers never load Minecraft client classes from the common loader.
+        ((IReloadableResourceManager) Minecraft.getMinecraft().getResourceManager()).registerReloadListener(resourceManager -> {
+            RenderableModelObject.clearTextureOverlayCaches();
+            AWrapperWorld world = InterfaceManager.clientInterface.getClientWorld();
+            if (world != null) {
+                for (AEntityD_Definable<?> entity : world.getEntitiesExtendingType(AEntityD_Definable.class)) {
+                    entity.resetModelsAndAnimations();
+                }
+            }
+        });
+    }
 
     @Override
     public boolean isGamePaused() {
@@ -189,14 +208,29 @@ public class InterfaceClient implements IInterfaceClient {
     private static final Point3D projectionRenderOrigin = new Point3D();
     private static final Point3D screenProjectionResult = new Point3D();
     private static Entity projectionViewEntity;
+    private static ScaledResolution projectionResolution;
+
+    static void resetWorldProjection() {
+        projectionViewEntity = null;
+    }
+
+    static void finishWorldProjection(float partialTicks) {
+        //Fall back to the world camera when the solid pass did not record it.
+        //Anaglyph draws the overlay once after both eye passes.
+        if (projectionViewEntity == null || Minecraft.getMinecraft().gameSettings.anaglyph) {
+            captureWorldProjection(partialTicks);
+        }
+    }
 
     static void captureWorldProjection(float partialTicks) {
-        projectionViewEntity = Minecraft.getMinecraft().getRenderViewEntity();
+        Minecraft minecraft = Minecraft.getMinecraft();
+        projectionViewEntity = minecraft.getRenderViewEntity();
         if (projectionViewEntity == null) {
             return;
         }
 
-        //Capture the world camera, including camera shake, before the hand and GUI replace its matrices.
+        //Capture the camera matrices used to draw the vehicles.
+        projectionResolution = new ScaledResolution(minecraft);
         worldModelViewMatrix.clear();
         worldProjectionMatrix.clear();
         GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX, worldModelViewMatrix);
@@ -237,9 +271,12 @@ public class InterfaceClient implements IInterfaceClient {
             return null;
         }
 
+        //Vanilla's HUD projection uses the unrounded scaled resolution.
+        double guiWidth = screenWidth == projectionResolution.getScaledWidth() ? projectionResolution.getScaledWidth_double() : screenWidth;
+        double guiHeight = screenHeight == projectionResolution.getScaledHeight() ? projectionResolution.getScaledHeight_double() : screenHeight;
         screenProjectionResult.set(
-                (ndcX + 1.0D) / 2.0D * screenWidth,
-                (1.0D - ndcY) / 2.0D * screenHeight,
+                (ndcX + 1.0D) / 2.0D * guiWidth,
+                (1.0D - ndcY) / 2.0D * guiHeight,
                 -viewZ);
         return screenProjectionResult;
     }
