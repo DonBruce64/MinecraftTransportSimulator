@@ -129,6 +129,10 @@ public class InterfaceRender implements IInterfaceRender {
     public static MultiBufferSource renderBuffer;
     public static Point3D renderCameraOffset = new Point3D();
     private static boolean renderingGUI;
+    private static boolean shaderPackActive;
+    private static boolean collectEmissiveVertices;
+    private static final LinkedHashMap<RenderType, ByteBufferBuilder> emissiveBuffers = new LinkedHashMap<>();
+    private static final MultiBufferSource.BufferSource emissiveBufferSource = MultiBufferSource.immediateWithBuffers(emissiveBuffers, new ByteBufferBuilder(256));
 
     private static ShaderInstance entityLightsShader;
     private static ShaderInstance entityCutoutNoshadowsShader;
@@ -259,16 +263,26 @@ public class InterfaceRender implements IInterfaceRender {
             //Rewind buffer for next read.
             data.vertexObject.vertices.rewind();
         } else {
-            String typeID = (renderingGUI ? "gui|" : "entity|") + data.texture + "|" + data.isTranslucent + "|" + data.lightingMode + "|" + data.enableBrightBlending + "|" + data.writeDepth + "|" + data.textureClampToTransparent + "|" + data.renderingOrder;
+            boolean useShaderPack = shaderPackActive && !renderingGUI && !data.enableBrightBlending;
+            int packedLight = useShaderPack && data.lightingMode.disableWorldLighting ? LightTexture.FULL_BRIGHT : data.worldLightValue;
+            String typeID = (renderingGUI ? "gui|" : "entity|") + data.texture + "|" + data.isTranslucent + "|" + data.lightingMode + "|" + data.enableBrightBlending + "|" + data.writeDepth + "|" + data.textureClampToTransparent + "|" + data.renderingOrder + "|" + useShaderPack;
+            boolean replayEmissive = collectEmissiveVertices && data.lightingMode.disableWorldLighting && !data.isTranslucent && !data.enableBrightBlending;
+            if (replayEmissive) {
+                //Keep the solid depth in the shader pack and draw the emissive color before IV's transparent layers.
+                RenderType emissiveType = renderTypes.computeIfAbsent(typeID + "|emissive", k -> CustomRenderType.createEmissive(data));
+                emissiveBuffers.computeIfAbsent(emissiveType, k -> new ByteBufferBuilder(256));
+                stackEntry.normal().mul(matrix3f);
+                streamVertices(data, packedLight, stackEntry, emissiveBufferSource.getBuffer(emissiveType));
+            }
             final RenderType renderType;
             if (data.vertexObject.cacheVertices && !renderingGUI && ConfigSystem.client.renderingSettings.renderingMode.value != 2) {
             	//Get the render type and data buffer for this entity.
-                renderType = renderTypes.computeIfAbsent(typeID, k -> CustomRenderType.create("mts_entity", DefaultVertexFormat.NEW_ENTITY, VertexFormat.Mode.TRIANGLES, 2097152, true, data.isTranslucent, CustomRenderType.createForObject(data).createCompositeState(false)));
+                renderType = renderTypes.computeIfAbsent(typeID, k -> CustomRenderType.create("mts_entity", DefaultVertexFormat.NEW_ENTITY, VertexFormat.Mode.TRIANGLES, 2097152, true, data.isTranslucent, CustomRenderType.createForObject(data, useShaderPack).createCompositeState(false)));
                 renderTypeOrders.put(renderType, data.renderingOrder);
                 BufferData bufferData = buffers.computeIfAbsent(data, k -> new BufferData(renderType, data));
             
                 //Reset buffer if it's not ready.
-                if (changedSinceLastRender) {
+                if (changedSinceLastRender || shaderPackActive != bufferData.shaderPackActive) {
                     bufferData.isReady = false;
                 }
                 if (!bufferData.isReady) {
@@ -285,9 +299,10 @@ public class InterfaceRender implements IInterfaceRender {
                         float posY = data.vertexObject.vertices.get();
                         float posZ = data.vertexObject.vertices.get();
                         bufferData.radius = Math.max(bufferData.radius, posX * posX + posY * posY + posZ * posZ);
-                        tempBuilder.addVertex(posX, posY, posZ).setColor(data.color.red, data.color.green, data.color.blue, data.alpha).setUv(texU, texV).setOverlay(OverlayTexture.NO_OVERLAY).setLight(data.worldLightValue).setNormal(normalX, normalY, normalZ);
+                        tempBuilder.addVertex(posX, posY, posZ).setColor(data.color.red, data.color.green, data.color.blue, data.alpha).setUv(texU, texV).setOverlay(OverlayTexture.NO_OVERLAY).setLight(packedLight).setNormal(normalX, normalY, normalZ);
                     }
                     bufferData.isReady = true;
+                    bufferData.shaderPackActive = shaderPackActive;
                     bufferData.radius = (float) Math.sqrt(bufferData.radius);
                     bufferData.buffer.bind();
                     bufferData.buffer.upload(tempBuilder.buildOrThrow());
@@ -303,32 +318,15 @@ public class InterfaceRender implements IInterfaceRender {
                 }
                 renders.add(new RenderData(stackEntry.pose(), bufferData));
             } else {
-                stackEntry.normal().mul(matrix3f);
+                if (!replayEmissive) {
+                    stackEntry.normal().mul(matrix3f);
+                }
                 //Use TRIANGLES directly.  Disable sortOnUpload (false) because MC's sortQuads
                 //assumes QUADS format and corrupts triangle vertex data, causing UV artifacts.
                 //Translucent depth sorting is handled by MTS's own render ordering instead.
-                renderType = renderTypes.computeIfAbsent(typeID, k -> CustomRenderType.create("mts_entity_" + typeID, DefaultVertexFormat.NEW_ENTITY, VertexFormat.Mode.TRIANGLES, 2097152, true, false, CustomRenderType.createForObject(data).createCompositeState(false)));
+                renderType = renderTypes.computeIfAbsent(typeID, k -> CustomRenderType.create("mts_entity_" + typeID, DefaultVertexFormat.NEW_ENTITY, VertexFormat.Mode.TRIANGLES, 2097152, true, false, CustomRenderType.createForObject(data, useShaderPack).createCompositeState(false)));
                 VertexConsumer buffer = renderBuffer.getBuffer(renderType);
-                while (data.vertexObject.vertices.hasRemaining()) {
-                    //Need to parse these out first since our order differs.
-                    float normalX = data.vertexObject.vertices.get();
-                    float normalY = data.vertexObject.vertices.get();
-                    float normalZ = data.vertexObject.vertices.get();
-                    float texU = data.vertexObject.vertices.get() * data.textureScaleU + data.textureOffsetU;
-                    float texV = data.vertexObject.vertices.get() * data.textureScaleV + data.textureOffsetV;
-                    float posX = data.vertexObject.vertices.get();
-                    float posY = data.vertexObject.vertices.get();
-                    float posZ = data.vertexObject.vertices.get();
-
-                    buffer.addVertex(stackEntry.pose(), posX, posY, posZ)
-                        .setColor(data.color.red, data.color.green, data.color.blue, data.alpha)
-                        .setUv(texU, texV)
-                        .setOverlay(OverlayTexture.NO_OVERLAY)
-                        .setLight(data.worldLightValue)
-                        .setNormal(stackEntry, normalX, normalY, normalZ);
-                }
-                //Rewind buffer for next read.
-                data.vertexObject.vertices.rewind();
+                streamVertices(data, packedLight, stackEntry, buffer);
                 if (data.vertexObject.cacheVertices && !renderingGUI && DynamicLightShadowAtlas.isCapturing()) {
                     int shadowTexture = InterfaceDynamicLightingGL.shadowTexture(renderType);
                     if (shadowTexture >= 0) {
@@ -340,7 +338,33 @@ public class InterfaceRender implements IInterfaceRender {
         matrixStack.popPose();
     }
 
+    private static void streamVertices(RenderableData data, int packedLight, PoseStack.Pose stackEntry, VertexConsumer buffer) {
+        while (data.vertexObject.vertices.hasRemaining()) {
+            //Need to parse these out first since our order differs.
+            float normalX = data.vertexObject.vertices.get();
+            float normalY = data.vertexObject.vertices.get();
+            float normalZ = data.vertexObject.vertices.get();
+            float texU = data.vertexObject.vertices.get() * data.textureScaleU + data.textureOffsetU;
+            float texV = data.vertexObject.vertices.get() * data.textureScaleV + data.textureOffsetV;
+            float posX = data.vertexObject.vertices.get();
+            float posY = data.vertexObject.vertices.get();
+            float posZ = data.vertexObject.vertices.get();
+            buffer.addVertex(stackEntry.pose(), posX, posY, posZ)
+                .setColor(data.color.red, data.color.green, data.color.blue, data.alpha)
+                .setUv(texU, texV)
+                .setOverlay(OverlayTexture.NO_OVERLAY)
+                .setLight(packedLight)
+                .setNormal(stackEntry, normalX, normalY, normalZ);
+        }
+        //Rewind buffer for next read.
+        data.vertexObject.vertices.rewind();
+    }
+
     public static void doRenderCall(boolean blendingEnabled, float partialTicks) {
+        if (blendingEnabled) {
+            emissiveBufferSource.endBatch();
+        }
+        collectEmissiveVertices = shaderPackActive && !blendingEnabled && !DynamicLightSystem.isShaderShadowPass();
         AWrapperWorld world = InterfaceManager.clientInterface.getClientWorld();
         ConcurrentLinkedQueue<AEntityC_Renderable> allEntities = world.renderableEntities;
         if (allEntities != null) {
@@ -357,6 +381,7 @@ public class InterfaceRender implements IInterfaceRender {
                 entity.render(blendingEnabled, partialTicks);
                 matrixStack.popPose();
             }
+            collectEmissiveVertices = false;
             DynamicLightShadowAtlas.setCapturing(false);
 
             //Now do the actual render.  The solid pass's buffers are also the bodies dynamic light shadows draw.
@@ -465,12 +490,20 @@ public class InterfaceRender implements IInterfaceRender {
             throw new IllegalStateException("This class must not be instantiated, this is only here to gain access to the rendering constants.");
         }
 
-        private static RenderType.CompositeState.CompositeStateBuilder createForObject(RenderableData data) {
+        private static RenderType createEmissive(RenderableData data) {
+            //The solid draw already supplies depth. This only restores the self-lit color after compositing.
+            return create("mts_emissive", DefaultVertexFormat.NEW_ENTITY, VertexFormat.Mode.TRIANGLES, 256, false, false,
+                createForObject(data, false).setWriteMaskState(COLOR_WRITE).createCompositeState(false));
+        }
+
+        private static RenderType.CompositeState.CompositeStateBuilder createForObject(RenderableData data, boolean useShaderPack) {
             //Create the state builder.  Changed states are active, default states are commented to save processing but still show the state.
             RenderType.CompositeState.CompositeStateBuilder stateBuilder = RenderType.CompositeState.builder();
 
-            //Set shader to use.
-            if (data.lightingMode.disableTextureShadows) {
+            if (useShaderPack) {
+                //Use the entity programs that shader loaders route to the pack. Fullbright is carried in UV2.
+                stateBuilder.setShaderState(data.isTranslucent ? RENDERTYPE_ENTITY_TRANSLUCENT_SHADER : RENDERTYPE_ENTITY_CUTOUT_SHADER);
+            } else if (data.lightingMode.disableTextureShadows) {
                 //This shouldn't use OpenGL lighting, use shader that ignores this.
                 if (data.lightingMode.disableWorldLighting) {
                     stateBuilder.setShaderState(MTS_ENTITY_LIGHTS_SHADER);
@@ -580,6 +613,7 @@ public class InterfaceRender implements IInterfaceRender {
      * a light pass never consumed.
      */
     public static void startDynamicLightFrame() {
+        shaderPackActive = DynamicLightSystem.isShaderPackActive();
         DynamicLightShadowAtlas.frameEnd();
     }
 
@@ -959,6 +993,7 @@ public class InterfaceRender implements IInterfaceRender {
         final ByteBufferBuilder byteBufferBuilder;
         final VertexBuffer buffer;
         boolean isReady;
+        boolean shaderPackActive;
         /** Bounding radius of the vertices around their origin; the squared radius while uploading. */
         float radius;
 
