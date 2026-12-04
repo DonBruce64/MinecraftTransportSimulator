@@ -3,6 +3,7 @@ package minecrafttransportsimulator.mcinterface;
 import java.io.File;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import minecrafttransportsimulator.baseclasses.BlockHitResult;
@@ -60,10 +61,23 @@ public abstract class AWrapperWorld extends EntityManager {
     public abstract long getTickCount();
 
     /**
-     * Returns the name of this world (dimension).  All names are assured to be unique, so this may
-     * be used as a map-key or other identifier.
+     * Returns the legacy name of this dimension, which may omit the namespace.
      */
     public abstract String getName();
+
+    /**
+     * Returns the namespaced dimension ID when available, or the legacy name otherwise.
+     */
+    public String getDimensionId() {
+        return getName();
+    }
+
+    /**
+     * Checks configured dimension IDs while continuing to accept legacy names.
+     */
+    public final boolean matchesDimension(Set<String> dimensions) {
+        return !dimensions.isEmpty() && (dimensions.contains(getName()) || dimensions.contains(getDimensionId()));
+    }
 
     /**
      * Returns the max build height for the world.  Note that entities may move and be saved

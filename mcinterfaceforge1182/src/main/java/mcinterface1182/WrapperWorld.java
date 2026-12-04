@@ -186,6 +186,11 @@ public class WrapperWorld extends AWrapperWorld {
     }
 
     @Override
+    public String getDimensionId() {
+        return world.dimension().getRegistryName().toString();
+    }
+
+    @Override
     public long getMaxHeight() {
         return world.getHeight();
     }

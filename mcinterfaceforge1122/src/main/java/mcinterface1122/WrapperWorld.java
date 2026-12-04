@@ -178,6 +178,20 @@ public class WrapperWorld extends AWrapperWorld {
     }
 
     @Override
+    public String getDimensionId() {
+        switch (world.provider.getDimension()) {
+            case 0:
+                return "minecraft:overworld";
+            case -1:
+                return "minecraft:the_nether";
+            case 1:
+                return "minecraft:the_end";
+            default:
+                return getName();
+        }
+    }
+
+    @Override
     public long getMaxHeight() {
         return world.getHeight();
     }
