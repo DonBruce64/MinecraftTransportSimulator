@@ -18,7 +18,6 @@ import minecrafttransportsimulator.jsondefs.JSONCameraObject;
 import minecrafttransportsimulator.jsondefs.JSONCollisionGroup.CollisionType;
 import minecrafttransportsimulator.jsondefs.JSONPotionEffect;
 import minecrafttransportsimulator.jsondefs.JSONPotionEffect.PotionDefaults;
-import minecrafttransportsimulator.jsondefs.JSONVehicle.VehicleMotorized;
 import minecrafttransportsimulator.mcinterface.AWrapperWorld;
 import minecrafttransportsimulator.mcinterface.IWrapperEntity;
 import minecrafttransportsimulator.mcinterface.IWrapperPlayer;
@@ -174,12 +173,11 @@ public class CameraSystem {
                 cameraAdjustedPosition.set(sittingSeat.prevRiderCameraPosition).interpolate(sittingSeat.riderCameraPosition, partialTicks);
             } else {
                 EntityVehicleF_Physics vehicle = sittingSeat.vehicleOn;
-                VehicleMotorized motorized = vehicle != null ? vehicle.definition.motorized : null;
                 Point3D vehicleCameraOffset = null;
-                if (motorized != null) {
-                    vehicleCameraOffset = motorized.cameraOffset;
-                    if (motorized.arcadeCameraOffset != null && vehicle.isArcadeFlightActive()) {
-                        vehicleCameraOffset = motorized.arcadeCameraOffset;
+                if (vehicle != null) {
+                    vehicleCameraOffset = vehicle.definition.motorized.cameraOffset;
+                    if (vehicle.definition.motorized.arcadeCameraOffset != null && vehicle.isArcadeFlightActive()) {
+                        vehicleCameraOffset = vehicle.definition.motorized.arcadeCameraOffset;
                     }
                 }
 
