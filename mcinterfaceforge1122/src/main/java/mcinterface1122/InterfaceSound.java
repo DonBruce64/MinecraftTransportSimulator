@@ -102,7 +102,9 @@ public class InterfaceSound implements IInterfaceSound {
                     //Stop playing sounds when paused as they can get corrupted.
                     if (sound.radio != null) {
                         pausedRadioSounds.add(sound);
-                        sound.radio.currentStation.removeRadio(sound.radio);
+                        if (sound.radio.currentStation != null) {
+                            sound.radio.currentStation.removeRadio(sound.radio);
+                        }
                     } else {
                         sound.stopSound = true;
                     }
@@ -115,7 +117,9 @@ public class InterfaceSound implements IInterfaceSound {
                 AL10.alSourcePlay(sound.sourceIndex);
             }
             for (SoundInstance sound : pausedRadioSounds) {
-                sound.radio.currentStation.addRadio(sound.radio);
+                if (sound.radio.currentStation != null) {
+                    sound.radio.currentStation.addRadio(sound.radio);
+                }
             }
             pausedRadioSounds.clear();
             isSystemPaused = false;
