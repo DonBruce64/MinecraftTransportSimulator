@@ -26,6 +26,7 @@ public class SoundInstance {
     public final JSONSound soundDef;
     public final EntityRadio radio;
     public final Point3D position;
+    private final boolean fixedPosition;
 
     //Runtime variables.
     public int sourceIndex;
@@ -43,17 +44,29 @@ public class SoundInstance {
         this(entity, soundDef.name, soundDef, null);
     }
 
+    public SoundInstance(AEntityB_Existing entity, JSONSound soundDef, Point3D fixedPosition) {
+        this(entity, soundDef.name, soundDef, null, fixedPosition);
+    }
+
     public SoundInstance(AEntityB_Existing entity, String soundName, JSONSound soundDef, EntityRadio radio) {
+        this(entity, soundName, soundDef, radio, null);
+    }
+
+    private SoundInstance(AEntityB_Existing entity, String soundName, JSONSound soundDef, EntityRadio radio, Point3D fixedPosition) {
         this.entity = entity;
         this.soundDef = soundDef;
         this.soundName = soundName;
         this.soundPlayingName = soundDef != null && soundDef.soundVariations != null ? soundDef.soundVariations.get(soundRandom.nextInt(soundDef.soundVariations.size())) : soundName;
         this.radio = radio;
-        this.position = new Point3D();
+        this.fixedPosition = fixedPosition != null;
+        this.position = this.fixedPosition ? fixedPosition.copy() : new Point3D();
         updatePosition();
     }
 
     public void updatePosition() {
+        if (fixedPosition) {
+            return;
+        }
         if (soundDef != null && soundDef.pos != null) {
             position.set(soundDef.pos).rotate(entity.orientation).add(entity.position);
         } else {
