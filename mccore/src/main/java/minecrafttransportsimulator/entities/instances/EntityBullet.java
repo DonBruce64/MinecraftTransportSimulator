@@ -42,9 +42,9 @@ import minecrafttransportsimulator.systems.LanguageSystem;
  * are particles.  This allows them to be independent of the
  * vehicle that fired them.
  * <p>
- * As particles, bullets are client-side only.  This prevents them from getting stuck
- * in un-loaded chunks on the server, and prevents the massive network usage that
- * would be required to spawn 100s of bullets from a machine gun into the world.
+ * Clients render their own copies of bullets.  The firing player's client checks hits for
+ * regular shots.  The server checks hits for long-range bullets and shots fired without
+ * a player controller.
  *
  * @author don_bruce
  */
@@ -59,6 +59,7 @@ public class EntityBullet extends AEntityD_Definable<JSONBullet> {
     private final Point3D motionToAddEachTick;
     private final int despawnTime;
     private final BoundingBox proxBounds;
+    private static final String ARMOR_PENETRATION_VARIABLE = "bullet_hit_penetrated";
     private static final HashMap<String, CustomHitFunction> CUSTOM_HIT_FUNCTIONS = new HashMap<>();
 
     //States
@@ -711,6 +712,37 @@ public class EntityBullet extends AEntityD_Definable<JSONBullet> {
         }
     }
 
+    public void onArmorPenetrated(Point3D hitPosition, Axis hitSide) {
+        if (hasTriggeredEffects(ARMOR_PENETRATION_VARIABLE)) {
+            PacketEntityBulletHitGeneric packet = new PacketEntityBulletHitGeneric(gun, bulletNumber, hitPosition, orientation, hitSide, HitType.ARMOR_PENETRATION);
+            if (world.isClient()) {
+                InterfaceManager.packetInterface.sendToServer(packet);
+            } else {
+                InterfaceManager.packetInterface.sendToAllClients(packet);
+            }
+        }
+    }
+
+    /**Evaluates the configured effects using the contact position and hit side.**/
+    public void playArmorPenetrationEffects(Point3D hitPosition, RotationMatrix hitOrientation, Axis hitSide) {
+        Point3D flightPosition = position.copy();
+        RotationMatrix flightOrientation = new RotationMatrix().set(orientation);
+        Axis previousSide = sideHit;
+        ComputedVariable trigger = getOrCreateVariable(ARMOR_PENETRATION_VARIABLE);
+        try {
+            position.set(hitPosition);
+            orientation.set(hitOrientation);
+            sideHit = hitSide;
+            trigger.setActive(true, false);
+            playTriggeredEffects(ARMOR_PENETRATION_VARIABLE);
+        } finally {
+            trigger.setActive(false, false);
+            sideHit = previousSide;
+            orientation.set(flightOrientation);
+            position.set(flightPosition);
+        }
+    }
+
     public static void registerCustomHitFunction(String name, CustomHitFunction function) {
         if (CUSTOM_HIT_FUNCTIONS.containsKey(name))
             throw new RuntimeException("A custom hit function with name " + name + " has already been registered!");
@@ -745,6 +777,8 @@ public class EntityBullet extends AEntityD_Definable<JSONBullet> {
                 return new ComputedVariable(this, variable, partialTicks -> HitType.ARMOR == lastHit ? 1 : 0, false);
             case ("bullet_hit_burst"):
                 return new ComputedVariable(this, variable, partialTicks -> HitType.BURST == lastHit ? 1 : 0, false);
+            case ("bullet_hit_penetrated"):
+                return new ComputedVariable(this, variable);
             default:
                 return super.createComputedVariable(variable, createDefaultIfNotPresent);
         }
@@ -760,12 +794,14 @@ public class EntityBullet extends AEntityD_Definable<JSONBullet> {
         return false;
     }
 
+    /**Generic hit packets serialize these types by ordinal.  Append new types to preserve existing IDs.**/
     public enum HitType {
         BLOCK,
         ENTITY,
         VEHICLE,
         ARMOR,
-        BURST
+        BURST,
+        ARMOR_PENETRATION
     }
 
     public interface CustomHitFunction {

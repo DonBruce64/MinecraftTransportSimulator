@@ -59,6 +59,15 @@ public class AnimationSwitchbox {
         }
     }
 
+    /**Evaluates a temporary effect trigger and invalidates the cached result.**/
+    public boolean runSwitchboxUncached(float partialTicks) {
+        try {
+            return runSwitchbox(partialTicks, true);
+        } finally {
+            lastTickRun = Long.MIN_VALUE;
+        }
+    }
+
     public boolean runSwitchbox(float partialTicks, boolean forceSameTick) {
         if (forceSameTick || lastTickRun != entity.ticksExisted || lastPartialTickRun != partialTicks) {
             lastTickRun = entity.ticksExisted;

@@ -374,6 +374,9 @@ public abstract class AEntityF_Multipart<JSONDefinition extends AJSONPartProvide
                         bullet.displayDebugMessage("HIT TOO MUCH ARMOR.  MAX PEN: " + (int) penetrationPotential);
                         return EntityBullet.HitType.ARMOR;
                     }
+                    if (armorThickness > 0) {
+                        bullet.onArmorPenetrated(hitEntry.position, hitEntry.side);
+                    }
                 } else {
                     //Not a bullet, but hit armor, 100% stopping power with no damage.
                     return EntityBullet.HitType.ARMOR;
