@@ -53,6 +53,8 @@ abstract class AEntityVehicleD_Moving extends AEntityVehicleC_Colliding {
     public final ComputedVariable lockedVar;
     public static final double MAX_BRAKE = 1D;
     private static final double LOW_SPEED_GRIP_THRESHOLD = 0.01D;
+    private static final double STEP_CLEARANCE = 1.0E-5D;
+    private static final Point3D ZERO_OFFSET = new Point3D();
     private static final double STOPPED_POSITION_TOLERANCE = 0.25D; // Blocks
     public UUID keyUUID;
 
@@ -106,6 +108,7 @@ abstract class AEntityVehicleD_Moving extends AEntityVehicleC_Colliding {
     private final Point3D vehicleCollisionMotion = new Point3D();
     private final RotationMatrix vehicleCollisionRotation = new RotationMatrix();
     private final Point3D groundMotion = new Point3D();
+    private final BoundingBox climbSweepBox = new BoundingBox(new Point3D(), 0, 0, 0);
     private final Point3D motionApplied = new Point3D();
     private final RotationMatrix rotationApplied = new RotationMatrix();
     private double pathingApplied;
@@ -714,6 +717,7 @@ abstract class AEntityVehicleD_Moving extends AEntityVehicleC_Colliding {
      */
     private void moveVehicle() {
         if (towedByConnection == null || !towedByConnection.hitchConnection.mounted) {
+            boolean canClimbStep = towedByConnection == null && motion.y <= 0 && groundDeviceCollective.hasGroundedWheelsOrTreads();
             //First, update the vehicle ground device boxes.
             world.beginProfiling("GDBInit", true);
             collidedEntities.clear();
@@ -886,12 +890,11 @@ abstract class AEntityVehicleD_Moving extends AEntityVehicleC_Colliding {
                 //have been moved into the ground by the application of our motion and rotation.  We do this before collision
                 //boxes, as we don't want gravity to cause us to move into something when we really shouldn't move down because
                 //all the GDBs prevent this.  In either case, apply +y motion to get all the GDBs out of the ground.
-                //This may not be possible, however, if the boxes are too deep into the ground.  We don't want vehicles to
-                //instantly climb mountains.  Because of this, we add only 1/8 block, or enough motionY to prevent collision,
-                //whichever is the lower of the two.  If we apply boost, update our collision boxes before the next step.
-                //Note that this logic is not applied on trailers, as they use special checks with only rotations for movement.
+                //Limit ordinary ground alignment to the configured climb speed.  At higher speeds, test for a clear
+                //step before resolving the block collision.  Update the contacts whenever we apply a boost.
                 world.beginProfiling("GroundBoostCheck", false);
-                groundMotion.y = groundDeviceCollective.getMaxCollisionDepth() / speedFactor;
+                double groundCollisionDepth = groundDeviceCollective.getMaxCollisionDepth();
+                groundMotion.y = groundCollisionDepth / speedFactor;
                 if (groundMotion.y > 0) {
                     world.beginProfiling("GroundBoostApply", false);
                     //Make sure boost doesn't exceed the config value.
@@ -920,7 +923,10 @@ abstract class AEntityVehicleD_Moving extends AEntityVehicleC_Colliding {
                 if (crashDebounce > 0) {
                     --crashDebounce;
                 }
-                if (isCollisionBoxCollided()) {
+                boolean bodyCollision = isCollisionBoxCollided();
+                boolean climbedStep = canClimbStep && (bodyCollision || groundCollisionDepth > climbSpeedVar.currentValue)
+                        && tryClimbStep(bodyCollision);
+                if (bodyCollision && !climbedStep) {
                     world.beginProfiling("CollisionHandling", false);
                     if (towedByConnection != null) {
                         Point3D initalMotion = motion.copy();
@@ -935,7 +941,8 @@ abstract class AEntityVehicleD_Moving extends AEntityVehicleC_Colliding {
                     }
                     groundDeviceCollective.updateCollisions(false, groundMotion.y);
                 }
-                if (!groundDeviceCollective.isBlockedVertically() && (fallingDown || towedByConnection != null)) {
+                //Keep the collision-checked pose for this tick when we took a step up.
+                if (!climbedStep && !groundDeviceCollective.isBlockedVertically() && (fallingDown || towedByConnection != null)) {
                     world.beginProfiling("GroundHandlingPitch", false);
                     groundDeviceCollective.performPitchCorrection(groundMotion);
                     //Don't do roll correction if we don't have roll.
@@ -1103,14 +1110,111 @@ abstract class AEntityVehicleD_Moving extends AEntityVehicleC_Colliding {
         world.endProfiling();
     }
 
+    private boolean tryClimbStep(boolean bodyCollision) {
+        double climbSpeed = climbSpeedVar.currentValue;
+        Point3D travel = new Point3D(motion.x * speedFactor, 0, motion.z * speedFactor);
+        double distance = travel.length();
+        if (climbSpeed <= 0 || distance <= climbSpeed || ConfigSystem.settings.general.noclipVehicles.value) {
+            return false;
+        }
+
+        if (tryClimbStep(travel, bodyCollision ? Math.min(distance, 1D) : 0)) {
+            return true;
+        }
+
+        //If this tick reaches a second obstacle, allow a shorter move onto the first reachable step.
+        Point3D shorterTravel = new Point3D();
+        int attempts = (int) Math.ceil(Math.min(distance, 4D) * 2);
+        for (int step = attempts - 1; step > 0; --step) {
+            if (tryClimbStep(shorterTravel.set(travel).scale((double) step / attempts), 0)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean tryClimbStep(Point3D travel, double lookAhead) {
+        double stepHeight = groundDeviceCollective.getClimbStepHeight(travel);
+        if (!Double.isFinite(stepHeight)) {
+            return false;
+        }
+        if (applyClimbStep(travel, stepHeight)) {
+            return true;
+        }
+
+        //A bumper may reach the next step while the wheels are still climbing the previous one.
+        if (lookAhead > 0) {
+            double nextStepHeight = groundDeviceCollective.getClimbStepHeight(travel.copy().scale(1 + lookAhead / travel.length()));
+            return nextStepHeight > stepHeight + STEP_CLEARANCE && applyClimbStep(travel, nextStepHeight);
+        }
+        return false;
+    }
+
+    private boolean applyClimbStep(Point3D travel, double stepHeight) {
+        double currentRise = Math.max(0, motion.y * speedFactor + groundMotion.y);
+        if (!Double.isFinite(stepHeight) || stepHeight <= currentRise + STEP_CLEARANCE) {
+            return false;
+        }
+
+        stepHeight += STEP_CLEARANCE;
+        List<BoundingBox> groundBoxes = groundDeviceCollective.getGroundBounds();
+        for (BoundingBox box : groundBoxes) {
+            if (!box.collidesWithLiquids && box.heightRadius > 0) {
+                Point3D center = box.localCenter.copy().rotate(orientation).add(position);
+                if (isClimbPathBlocked(box, center, travel, stepHeight, true)) {
+                    return false;
+                }
+            }
+        }
+        for (BoundingBox box : allBlockCollisionBoxes) {
+            if (!box.collidesWithLiquids && !groundBoxes.contains(box) && isClimbPathBlocked(box, box.globalCenter, travel, stepHeight, false)) {
+                return false;
+            }
+        }
+
+        motion.set(travel.x / speedFactor, 0, travel.z / speedFactor);
+        groundMotion.y = stepHeight;
+        groundDeviceCollective.updateCollisions(false, stepHeight);
+        return true;
+    }
+
+    private boolean isClimbPathBlocked(BoundingBox box, Point3D center, Point3D travel, double stepHeight, boolean groundDevice) {
+        double startLift = STEP_CLEARANCE;
+        if (groundDevice) {
+            //A wheel may already touch the riser. Start the upward clearance check just above that surface.
+            BoundingBox probe = new BoundingBox(center.copy(), box.widthRadius, box.heightRadius, box.depthRadius);
+            world.updateBoundingBoxCollisions(probe, new Point3D(0, -1, 0), false);
+            startLift -= probe.currentCollisionDepth.y;
+            if (startLift > stepHeight) {
+                return true;
+            }
+        }
+
+        Point3D raisedCenter = center.copy().add(0, stepHeight, 0);
+        Point3D endCenter = center.copy().subtract(position).reOrigin(orientation).rotate(rotation).rotate(orientation)
+                .add(position).add(travel).add(0, stepHeight, 0);
+        //Check headroom over the starting pose, then sweep the raised box to its destination.
+        return isClimbSweepBlocked(box, center.copy().add(0, startLift, 0), raisedCenter)
+                || isClimbSweepBlocked(box, raisedCenter, endCenter);
+    }
+
+    private boolean isClimbSweepBlocked(BoundingBox box, Point3D start, Point3D end) {
+        climbSweepBox.globalCenter.set(start).add(end).scale(0.5D);
+        climbSweepBox.widthRadius = box.widthRadius + Math.abs(end.x - start.x) / 2D;
+        climbSweepBox.heightRadius = box.heightRadius + Math.abs(end.y - start.y) / 2D;
+        climbSweepBox.depthRadius = box.depthRadius + Math.abs(end.z - start.z) / 2D;
+        return world.checkForCollisions(climbSweepBox, ZERO_OFFSET, true, false);
+    }
+
     /**
      * Checks if we have a collided collision box.  If so, true is returned.
      */
     private boolean isCollisionBoxCollided() {
-        if (!ConfigSystem.settings.general.noclipVehicles.value && motion.length() > 0.001) {
+        if (!ConfigSystem.settings.general.noclipVehicles.value && (motion.length() > 0.001 || Math.abs(groundMotion.y) > 0.001)) {
             boolean clearedCache = false;
             for (BoundingBox box : allBlockCollisionBoxes) {
-                tempBoxPosition.set(box.globalCenter).subtract(position).rotate(rotation).subtract(box.globalCenter).add(position).addScaled(motion, speedFactor);
+                tempBoxPosition.set(box.globalCenter).subtract(position).reOrigin(orientation).rotate(rotation).rotate(orientation)
+                        .add(position).subtract(box.globalCenter).addScaled(motion, speedFactor).add(groundMotion);
                 if (!box.collidesWithLiquids && world.checkForCollisions(box, tempBoxPosition, !clearedCache, !world.isClient() && ConfigSystem.settings.damage.vehicleBlockBreaking.value)) {
                     return true;
                 }
@@ -1132,7 +1236,7 @@ abstract class AEntityVehicleD_Moving extends AEntityVehicleC_Colliding {
      */
     private boolean correctCollidingMovement() {
         double hardnessHitThisTick = 0;
-        Point3D collisionMotion = motion.copy().scale(speedFactor);
+        Point3D collisionMotion = motion.copy().scale(speedFactor).add(groundMotion);
         for (BoundingBox box : allBlockCollisionBoxes) {
             //If we collided, so check to see if we can break some blocks or if we need to explode.
             //Don't bother with this logic if it's impossible for us to break anything.
@@ -1209,8 +1313,13 @@ abstract class AEntityVehicleD_Moving extends AEntityVehicleC_Colliding {
 
                 //If we didn't break all our blocks, we need to inhibit our movement to prevent us from going inside them.
                 if (inhibitMovement) {
+                    if (groundMotion.y > 0 && box.currentCollisionDepth.y > 0) {
+                        double blockedLift = Math.min(groundMotion.y, box.currentCollisionDepth.y);
+                        groundMotion.y -= blockedLift;
+                        box.currentCollisionDepth.y -= blockedLift;
+                    }
                     motion.subtract(box.currentCollisionDepth.scale(1 / speedFactor));
-                    collisionMotion.set(motion.copy().scale(speedFactor));
+                    collisionMotion.set(motion).scale(speedFactor).add(groundMotion);
                 }
             }
         }
@@ -1218,7 +1327,8 @@ abstract class AEntityVehicleD_Moving extends AEntityVehicleC_Colliding {
         //Check the rotation.
         if (!rotation.angles.isZero()) {
             for (BoundingBox box : allBlockCollisionBoxes) {
-                tempBoxPosition.set(box.globalCenter).subtract(position).rotate(rotation).add(position).addScaled(motion, speedFactor);
+                tempBoxPosition.set(box.globalCenter).subtract(position).reOrigin(orientation).rotate(rotation).rotate(orientation)
+                        .add(position).addScaled(motion, speedFactor).add(groundMotion);
                 if (box.updateCollisions(world, tempBoxPosition.subtract(box.globalCenter), false)) {
                     rotation.setToZero();
                     rotation.angles.set(0, 0, 0);

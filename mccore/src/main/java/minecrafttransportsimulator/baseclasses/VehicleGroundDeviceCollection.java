@@ -9,6 +9,8 @@ import minecrafttransportsimulator.entities.instances.APart;
 import minecrafttransportsimulator.entities.instances.EntityVehicleF_Physics;
 import minecrafttransportsimulator.entities.instances.PartGroundDevice;
 import minecrafttransportsimulator.entities.instances.PartPropeller;
+import minecrafttransportsimulator.jsondefs.JSONCollisionGroup.CollisionType;
+import minecrafttransportsimulator.systems.ConfigSystem;
 
 /**
  * This class is a collection for a set of four vehicle ground device points.  This allows for less
@@ -28,6 +30,7 @@ public class VehicleGroundDeviceCollection {
     private final RotationMatrix rotationApplied = new RotationMatrix();
     private final Point3D rotatedPivot = new Point3D();
     private final Point3D proposedPosition = new Point3D();
+    private final Point3D proposedBoxOffset = new Point3D();
     public final Set<PartGroundDevice> groundedGroundDevices = new HashSet<>();
 
     public VehicleGroundDeviceCollection(EntityVehicleF_Physics vehicle) {
@@ -96,6 +99,15 @@ public class VehicleGroundDeviceCollection {
             maxDepth = rearRightGDB.collisionDepth;
         }
         return maxDepth;
+    }
+
+    /**
+     * Returns the lift needed to clear solid terrain at the proposed wheel positions.
+     * An obstacle beyond a ground device's climb height yields positive infinity.
+     */
+    public double getClimbStepHeight(Point3D horizontalMotion) {
+        return Math.max(Math.max(frontLeftGDB.getClimbStepHeight(horizontalMotion), frontRightGDB.getClimbStepHeight(horizontalMotion)),
+                Math.max(rearLeftGDB.getClimbStepHeight(horizontalMotion), rearRightGDB.getClimbStepHeight(horizontalMotion)));
     }
 
     /**
@@ -562,7 +574,7 @@ public class VehicleGroundDeviceCollection {
             }
             proposedPosition.set(vehicle.position).addScaled(vehicle.motion, vehicle.speedFactor).add(groundMotion).add(translationApplied);
             if (checkCollisions && (!testBox1.canApplyGroundRotation(rotationApplied, proposedPosition)
-                    || !testBox2.canApplyGroundRotation(rotationApplied, proposedPosition))) {
+                    || !testBox2.canApplyGroundRotation(rotationApplied, proposedPosition) || !canApplyBodyRotation())) {
                 continue;
             }
 
@@ -570,5 +582,25 @@ public class VehicleGroundDeviceCollection {
             groundMotion.add(translationApplied);
             return;
         }
+    }
+
+    private boolean canApplyBodyRotation() {
+        //On a fast approach, alignment can push the chassis into a riser after the movement check.
+        double horizontalTravel = Math.hypot(vehicle.motion.x, vehicle.motion.z) * vehicle.speedFactor;
+        if (vehicle.towedByConnection != null || horizontalTravel <= vehicle.climbSpeedVar.currentValue
+                || ConfigSystem.settings.general.noclipVehicles.value) {
+            return true;
+        }
+
+        for (BoundingBox box : vehicle.allCollisionBoxes) {
+            if (!box.collidesWithLiquids && box.collisionTypes.contains(CollisionType.BLOCK)) {
+                proposedBoxOffset.set(box.globalCenter).subtract(vehicle.position).reOrigin(vehicle.orientation)
+                        .rotate(rotationApplied).rotate(vehicle.orientation).add(proposedPosition).subtract(box.globalCenter);
+                if (vehicle.world.checkForCollisions(box, proposedBoxOffset, true, false)) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 }

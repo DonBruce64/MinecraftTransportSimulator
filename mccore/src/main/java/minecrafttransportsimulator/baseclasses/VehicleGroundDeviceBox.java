@@ -54,6 +54,8 @@ public class VehicleGroundDeviceBox {
     public final Point3D contactPoint = new Point3D();
 
     private static final Point3D testOffset = new Point3D();
+    private static final Point3D STEP_PROBE_DOWN = new Point3D(0, -1, 0);
+    private final BoundingBox stepProbeBox = new BoundingBox(new Point3D(), 0, 0, 0);
     private static final double MAX_DELTA_FROM_ZERO = 0.00001;
 
     public VehicleGroundDeviceBox(EntityVehicleF_Physics vehicle, boolean isFront, boolean isLeft) {
@@ -373,6 +375,21 @@ public class VehicleGroundDeviceBox {
         if (groundedGroundDevices != null && isAbleToDoGroundOperations) {
             groundedGroundDevices.addAll(groundDevices);
         }
+    }
+
+    double getClimbStepHeight(Point3D horizontalMotion) {
+        if (groundDevices.isEmpty() || solidBox.heightRadius <= 0) {
+            return 0;
+        }
+
+        //Probe at the proposed footprint with downward motion so the depth gives the top of the step.
+        stepProbeBox.globalCenter.set(solidBox.localCenter).rotate(vehicle.rotation).rotate(vehicle.orientation).add(vehicle.position).add(horizontalMotion);
+        stepProbeBox.widthRadius = solidBox.widthRadius;
+        stepProbeBox.heightRadius = solidBox.heightRadius;
+        stepProbeBox.depthRadius = solidBox.depthRadius;
+        vehicle.world.updateBoundingBoxCollisions(stepProbeBox, STEP_PROBE_DOWN, false);
+        double stepHeight = -stepProbeBox.currentCollisionDepth.y;
+        return stepHeight <= climbHeight ? stepHeight : Double.POSITIVE_INFINITY;
     }
 
     private boolean probeSolidGround(Point3D offset) {
