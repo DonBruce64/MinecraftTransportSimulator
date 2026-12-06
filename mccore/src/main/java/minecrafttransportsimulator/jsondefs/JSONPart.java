@@ -388,6 +388,9 @@ public class JSONPart extends AJSONPartProvider {
     }
 
     public static class JSONPartGun {
+        @JSONDescription("If true, hides the dynamic aiming crosshair when this gun is selected. Defaults to false.")
+        public boolean disableCrosshair;
+
         @JSONDescription("How a gun that has guided bullets determines if it has a lock.")
         public LockOnType lockOnType;
 
