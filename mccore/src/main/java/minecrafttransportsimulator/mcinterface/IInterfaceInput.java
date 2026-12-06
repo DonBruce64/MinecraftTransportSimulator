@@ -45,6 +45,11 @@ public interface IInterfaceInput {
     String getNameForKeyCode(int keyCode);
 
     /**
+     * Returns Minecraft's display name for the current Sneak binding, which also dismounts vehicles.
+     */
+    String getDismountKeyName();
+
+    /**
      * Returns the integer keycode for a given human-readable name.
      * Integer value and key name may change between versions!
      */
