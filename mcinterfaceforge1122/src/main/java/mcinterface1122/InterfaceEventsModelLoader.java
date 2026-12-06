@@ -122,7 +122,7 @@ public class InterfaceEventsModelLoader {
 
                         //Dynamic lights go over the finished world and the solid models, under the blended pass.
                         //The solid models are also the bodies the light pass casts shadows from.
-                        if (blendingEnabled && DynamicLightSystem.isActive()) {
+                        if (blendingEnabled) {
                             InterfaceRender.renderDynamicLightFrame(partialTicks);
                         } else {
                             InterfaceClient.captureWorldProjection(partialTicks);
