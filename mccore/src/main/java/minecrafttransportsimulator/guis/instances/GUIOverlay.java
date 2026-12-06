@@ -123,7 +123,9 @@ public class GUIOverlay extends AGUIBase {
             }
 
             // Update the aiming crosshair position when a gun is active.
-            if (activeGunGroup != null && ConfigSystem.client.renderingSettings.gunCrosshair.value) {
+            if (activeGunGroup != null
+                    && ConfigSystem.client.renderingSettings.gunCrosshair.value
+                    && !activeGunGroup.get(0).definition.gun.disableCrosshair) {
                 updateAimingCrosshair(activeGunGroup, player.getWorld());
             }
         }
