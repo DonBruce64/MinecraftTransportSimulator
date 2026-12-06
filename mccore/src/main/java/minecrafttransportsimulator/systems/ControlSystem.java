@@ -419,7 +419,8 @@ public final class ControlSystem {
                 dismountConfirmationSeat = currentSeat;
                 dismountConfirmationExpireTime = System.currentTimeMillis() + DISMOUNT_CONFIRM_WINDOW_MILLIS;
                 if (InterfaceManager.clientInterface != null) {
-                    InterfaceManager.clientInterface.displayOverlayMessage(LanguageSystem.INTERACT_VEHICLE_DISMOUNTCONFIRM.getCurrentValue());
+                    String keyName = InterfaceManager.inputInterface.getDismountKeyName();
+                    InterfaceManager.clientInterface.displayOverlayMessage(String.format(LanguageSystem.INTERACT_VEHICLE_DISMOUNTCONFIRM.getCurrentValue(), keyName));
                 }
                 return true;
             } else {

@@ -183,6 +183,11 @@ public class InterfaceInput implements IInterfaceInput {
     }
 
     @Override
+    public String getDismountKeyName() {
+        return Minecraft.getMinecraft().gameSettings.keyBindSneak.getDisplayName();
+    }
+
+    @Override
     public int getKeyCodeForName(String name) {
         return Keyboard.getKeyIndex(name);
     }
