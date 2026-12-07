@@ -45,7 +45,7 @@ public class JSONSubDefinition {
     @JSONDescription("An optional description.  This will be appended to the main description if it is present.  This allows for dynamic descriptions for different variants.")
     public String description;
 
-    @JSONDescription("Like modelName, but instead a list of textures used to override the texture.  Useful if you have multiple models with the same texture (say different orientations of the same thing), or if you have one particular definition that could have multiple dynamic variants of texture.  textureIndex is used to select which texture is applied.")
+    @JSONDescription("Like modelName, but instead a list of textures used to override the texture.  Useful if you have multiple models with the same texture (say different orientations of the same thing), or if you have one particular definition that could have multiple dynamic variants of texture.  textureIndex is used to select which texture is applied. For paint-group options, an empty string at an index skips the layer while preserving the selected option.")
     public List<String> textureNames;
 
     @JSONRequired

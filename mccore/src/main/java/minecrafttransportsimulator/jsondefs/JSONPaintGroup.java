@@ -39,7 +39,8 @@ public class JSONPaintGroup {
     public String getTextureLocation(AJSONMultiModelProvider owner, PaintDefinition option, int textureIndex) {
         if (option.textureNames != null && !option.textureNames.isEmpty()) {
             int index = textureIndex >= 0 && textureIndex < option.textureNames.size() ? textureIndex : 0;
-            return resolveTexture(owner, option.textureNames.get(index));
+            String textureName = option.textureNames.get(index);
+            return textureName.isEmpty() ? null : resolveTexture(owner, textureName);
         }
         return texture != null ? resolveTexture(owner, stripPng(texture) + option.subName) : null;
     }
