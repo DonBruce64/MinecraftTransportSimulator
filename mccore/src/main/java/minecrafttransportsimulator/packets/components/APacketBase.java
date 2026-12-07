@@ -76,6 +76,7 @@ import minecrafttransportsimulator.packloading.PackParser;
  * @author don_bruce
  */
 public abstract class APacketBase {
+    public static final String NETWORK_PROTOCOL_VERSION = "5";
 
     /**
      * Constructs the packet from the buffer.  This should

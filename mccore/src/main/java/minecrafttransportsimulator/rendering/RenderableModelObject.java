@@ -2,7 +2,6 @@ package minecrafttransportsimulator.rendering;
 
 import java.io.InputStream;
 import java.net.HttpURLConnection;
-import java.nio.FloatBuffer;
 import java.net.URL;
 import java.nio.FloatBuffer;
 import java.util.ArrayList;
@@ -56,6 +55,7 @@ import minecrafttransportsimulator.systems.ConfigSystem;
  */
 public class RenderableModelObject {
     public final RenderableData renderable;
+    private final RenderableVertices sourceVertices;
     private final boolean isWindow;
     private final boolean isOnlineTexture;
     private final JSONAnimatedObject objectDef;
@@ -67,6 +67,7 @@ public class RenderableModelObject {
     private final RenderableData beamRenderable;
     private final RenderableData coverRenderable;
     private final List<TextureOverlayRenderable> textureOverlayRenderables;
+    private final List<TextureOverlayRenderable> paintRenderables = new ArrayList<>();
     /** Components with their own color or brightness, or a dynamic light. */
     private final List<ComponentRenderables> componentRenderables;
     /** The dynamic light components, in their lamp order ({@link ComponentRenderables#lampIndex}). */
@@ -93,6 +94,7 @@ public class RenderableModelObject {
 
     public RenderableModelObject(AEntityD_Definable<?> entity, RenderableVertices vertexObject) {
         super();
+        this.sourceVertices = vertexObject;
         this.isWindow = vertexObject.name.toLowerCase(Locale.ROOT).contains(AModelParser.WINDOW_OBJECT_NAME);
         this.isOnlineTexture = vertexObject.name.toLowerCase(Locale.ROOT).startsWith(AModelParser.ONLINE_TEXTURE_OBJECT_NAME) || vertexObject.name.toLowerCase(Locale.ROOT).endsWith(AModelParser.ONLINE_TEXTURE_OBJECT_NAME);
         this.onlineTextureReady = !isOnlineTexture;
@@ -118,31 +120,10 @@ public class RenderableModelObject {
         if (entity.definition.rendering.textureOverlays != null) {
             int overlayCount = entity.definition.rendering.textureOverlays.size();
             this.textureOverlayRenderables = new ArrayList<>(overlayCount);
-            RenderableVertices textureOverlayVertexObject = getTextureOverlayVertexObject(vertexObject);
-            RenderableVertices overlayBackfaceVertexObject = isWindow ? textureOverlayVertexObject.createBackface() : null;
             for (int overlayIndex = 0; overlayIndex < overlayCount; ++overlayIndex) {
                 JSONTextureOverlay overlayDef = entity.definition.rendering.textureOverlays.get(overlayIndex);
                 String texture = resolveOverlayTexture(entity.definition, overlayDef.texture);
-                RenderableData overlayRenderable = new RenderableData(textureOverlayVertexObject, texture);
-                RenderableData interiorOverlayRenderable = overlayBackfaceVertexObject != null ? new RenderableData(overlayBackfaceVertexObject, texture) : null;
-                //All overlays need normal alpha compositing for transparent PNG pixels.  This is
-                //independent from blendedAnimations, which controls visibility-based fading.
-                overlayRenderable.setTransucentOverride();
-                overlayRenderable.setTextureClampToTransparent();
-                overlayRenderable.setRenderingOrder(overlayCount - overlayIndex);
-                if (interiorOverlayRenderable != null) {
-                    interiorOverlayRenderable.setTransucentOverride();
-                    interiorOverlayRenderable.setTextureClampToTransparent();
-                    interiorOverlayRenderable.setRenderingOrder(overlayCount - overlayIndex);
-                }
-                if (overlayDef.isBright) {
-                    overlayRenderable.setLightMode(LightingMode.IGNORE_ALL_LIGHTING);
-                    if (interiorOverlayRenderable != null) {
-                        interiorOverlayRenderable.setLightMode(LightingMode.IGNORE_ALL_LIGHTING);
-                    }
-                }
-                int[] dimensions = getTextureDimensions(texture);
-                textureOverlayRenderables.add(new TextureOverlayRenderable(overlayRenderable, interiorOverlayRenderable, dimensions[0], dimensions[1]));
+                textureOverlayRenderables.add(createTextureOverlay(texture, overlayCount - overlayIndex, overlayDef.isBright));
             }
         } else {
             this.textureOverlayRenderables = null;
@@ -426,18 +407,60 @@ public class RenderableModelObject {
         }
     }
 
+    private TextureOverlayRenderable createTextureOverlay(String texture, int order, boolean bright) {
+        RenderableVertices vertices = getTextureOverlayVertexObject(sourceVertices);
+        RenderableData exterior = new RenderableData(vertices, texture);
+        RenderableData interior = isWindow ? new RenderableData(vertices.createBackface(), texture) : null;
+        configureTextureOverlay(exterior, order, bright);
+        if (interior != null) {
+            configureTextureOverlay(interior, order, bright);
+        }
+        return new TextureOverlayRenderable(exterior, interior);
+    }
+
+    private static void configureTextureOverlay(RenderableData layer, int order, boolean bright) {
+        layer.setTransucentOverride();
+        layer.setTextureClampToTransparent();
+        layer.setRenderingOrder(order);
+        if (bright) {
+            layer.setLightMode(LightingMode.IGNORE_ALL_LIGHTING);
+        }
+    }
+
+    public void renderPaintTexture(AEntityD_Definable<?> entity, TransformationMatrix transform, float partialTicks, String texture, int order, boolean beforeTranslucent) {
+        if (beforeTranslucent == hasBlendedSurface(entity) || !onlineTextureReady || !shouldRender(entity, true, partialTicks)) {
+            return;
+        }
+
+        while (paintRenderables.size() < order) {
+            paintRenderables.add(createTextureOverlay(texture, paintRenderables.size() + 1, false));
+        }
+        TextureOverlayRenderable overlay = paintRenderables.get(order - 1);
+        overlay.renderable.setTexture(texture);
+        overlay.renderable.setDrawBeforeTranslucent(beforeTranslucent);
+        if (overlay.interiorRenderable != null) {
+            overlay.interiorRenderable.setTexture(texture);
+            overlay.interiorRenderable.setDrawBeforeTranslucent(beforeTranslucent);
+        }
+        drawTextureOverlay(entity, transform, partialTicks, overlay, 1.0F, 0, 0);
+    }
+
+    private boolean hasBlendedSurface(AEntityD_Definable<?> entity) {
+        return sourceVertices.isTranslucent || renderable.isTranslucent || (lightDef != null && !lightDef.emissive
+                && ConfigSystem.client.renderingSettings.lightsTransp.value && getLightLevel(entity, lightDef) > 0);
+    }
+
     /**
      * Renders one entity-wide texture overlay over this model object.  The owning entity calls
      * this from the last JSON entry back to entry zero so lower layers are composited first.
      */
-    public void renderTextureOverlay(AEntityD_Definable<?> entity, TransformationMatrix transform, boolean blendingEnabled, float partialTicks, int overlayIndex) {
-        //Overlay textures always use alpha compositing, so they only belong on the blended pass.
-        if (!blendingEnabled || textureOverlayRenderables == null || !onlineTextureReady || overlayIndex < 0 || overlayIndex >= textureOverlayRenderables.size()) {
+    public void renderTextureOverlay(AEntityD_Definable<?> entity, TransformationMatrix transform, float partialTicks, int overlayIndex, int paintLayerCount) {
+        if (textureOverlayRenderables == null || overlayIndex >= textureOverlayRenderables.size() || !onlineTextureReady) {
             return;
         }
 
         //The layer follows the owning model object's visibility and physical animations.
-        if (!shouldRender(entity, blendingEnabled, partialTicks)) {
+        if (!shouldRender(entity, true, partialTicks)) {
             return;
         }
 
@@ -451,30 +474,41 @@ public class RenderableModelObject {
         }
 
         float alpha = overlayDef.blendedAnimations && overlaySwitchbox != null ? overlaySwitchbox.getVisibilityAlpha() : 1.0F;
-        if (objectDef != null && objectDef.blendedAnimations) {
+        double translationX = overlaySwitchbox != null ? overlaySwitchbox.translation.x : 0.0D;
+        double translationY = overlaySwitchbox != null ? overlaySwitchbox.translation.y : 0.0D;
+        TextureOverlayRenderable overlay = textureOverlayRenderables.get(overlayIndex);
+        int order = paintLayerCount + textureOverlayRenderables.size() - overlayIndex;
+        overlay.renderable.setRenderingOrder(order);
+        if (overlay.interiorRenderable != null) {
+            overlay.interiorRenderable.setRenderingOrder(order);
+        }
+        drawTextureOverlay(entity, transform, partialTicks, overlay, alpha,
+                overlayDef.centerPoint.x + translationX, overlayDef.centerPoint.y + translationY);
+    }
+
+    private void drawTextureOverlay(AEntityD_Definable<?> entity, TransformationMatrix transform, float partialTicks, TextureOverlayRenderable overlay, float alpha, double x, double y) {
+        if (objectDef != null && objectDef.blendedAnimations && switchbox != null && switchbox.lastVisibilityClock != null) {
             alpha *= getBlendedAlpha();
         }
         if (alpha <= 0.0F) {
             return;
         }
 
-        TextureOverlayRenderable overlay = textureOverlayRenderables.get(overlayIndex);
         overlay.renderable.setAlpha(alpha);
         overlay.renderable.setLightValue(entity.worldLightValue);
 
         //The JSON coordinate system is visual texture space: +X is right and +Y is down.
         //Sampling offsets use the inverse sign so the artwork itself moves in that direction.
-        double translationX = overlaySwitchbox != null ? overlaySwitchbox.translation.x : 0.0D;
-        double translationY = overlaySwitchbox != null ? overlaySwitchbox.translation.y : 0.0D;
-        float textureOffsetU = (float) (-(overlayDef.centerPoint.x + translationX) / overlay.textureWidth);
-        float textureOffsetV = (float) (-(overlayDef.centerPoint.y + translationY) / overlay.textureHeight);
+        int[] dimensions = getTextureDimensions(overlay.renderable.texture);
+        float textureOffsetU = (float) (-x / dimensions[0]);
+        float textureOffsetV = (float) (-y / dimensions[1]);
         float textureScaleU = 1.0F;
         float textureScaleV = 1.0F;
         String normalTexture = entity.getTexture();
         if (!isOnlineTexture && normalTexture != null && !RenderableData.GLOBAL_TEXTURE_NAME.equals(normalTexture)) {
             int[] normalTextureDimensions = getTextureDimensions(normalTexture);
-            textureScaleU = normalTextureDimensions[0] / (float) overlay.textureWidth;
-            textureScaleV = normalTextureDimensions[1] / (float) overlay.textureHeight;
+            textureScaleU = normalTextureDimensions[0] / (float) dimensions[0];
+            textureScaleV = normalTextureDimensions[1] / (float) dimensions[1];
         }
         overlay.renderable.setTextureScale(textureScaleU, textureScaleV);
         overlay.renderable.setTextureOffset(textureOffsetU, textureOffsetV);
@@ -506,13 +540,9 @@ public class RenderableModelObject {
     public void destroy() {
         renderable.destroy();
         if (textureOverlayRenderables != null) {
-            textureOverlayRenderables.forEach(overlay -> {
-                overlay.renderable.destroy();
-                if (overlay.interiorRenderable != null) {
-                    overlay.interiorRenderable.destroy();
-                }
-            });
+            textureOverlayRenderables.forEach(TextureOverlayRenderable::destroy);
         }
+        paintRenderables.forEach(TextureOverlayRenderable::destroy);
         if (dynamicLightOwner != null) {
             DynamicLightSystem.removeOwner(this);
             dynamicLightOwner = null;
@@ -1256,14 +1286,16 @@ public class RenderableModelObject {
     private static class TextureOverlayRenderable {
         private final RenderableData renderable;
         private final RenderableData interiorRenderable;
-        private final int textureWidth;
-        private final int textureHeight;
-
-        private TextureOverlayRenderable(RenderableData renderable, RenderableData interiorRenderable, int textureWidth, int textureHeight) {
+        private TextureOverlayRenderable(RenderableData renderable, RenderableData interiorRenderable) {
             this.renderable = renderable;
             this.interiorRenderable = interiorRenderable;
-            this.textureWidth = textureWidth;
-            this.textureHeight = textureHeight;
+        }
+
+        private void destroy() {
+            renderable.destroy();
+            if (interiorRenderable != null) {
+                interiorRenderable.destroy();
+            }
         }
     }
 

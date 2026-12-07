@@ -2,6 +2,7 @@ package minecrafttransportsimulator.entities.instances;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import minecrafttransportsimulator.baseclasses.AnimationSwitchbox;
 import minecrafttransportsimulator.baseclasses.BoundingBox;
@@ -10,12 +11,15 @@ import minecrafttransportsimulator.baseclasses.Damage;
 import minecrafttransportsimulator.baseclasses.Point3D;
 import minecrafttransportsimulator.baseclasses.RotationMatrix;
 import minecrafttransportsimulator.baseclasses.TransformationMatrix;
+import minecrafttransportsimulator.entities.components.AEntityD_Definable;
 import minecrafttransportsimulator.entities.components.AEntityF_Multipart;
 import minecrafttransportsimulator.items.components.AItemPart;
 import minecrafttransportsimulator.jsondefs.JSONAnimationDefinition;
 import minecrafttransportsimulator.jsondefs.JSONItem.ItemComponentType;
 import minecrafttransportsimulator.jsondefs.JSONPart;
 import minecrafttransportsimulator.jsondefs.JSONPartDefinition;
+import minecrafttransportsimulator.jsondefs.JSONPaintGroup;
+import minecrafttransportsimulator.jsondefs.JSONPaintGroup.PaintDefinition;
 import minecrafttransportsimulator.jsondefs.JSONSubDefinition;
 import minecrafttransportsimulator.jsondefs.JSONVariableModifier;
 import minecrafttransportsimulator.mcinterface.IWrapperEntity;
@@ -432,14 +436,9 @@ public abstract class APart extends AEntityF_Multipart<JSONPart> {
      */
     public void updateTone(boolean repainting) {
         if (placementDefinition.toneIndex != 0 && (!repainting || !definition.general.disableRepaint)) {
-            String partTone = null;
-            if (entityOn.subDefinition.partTones != null && entityOn.subDefinition.partTones.size() >= placementDefinition.toneIndex) {
-                partTone = entityOn.subDefinition.partTones.get(placementDefinition.toneIndex - 1);
-            }
+            String partTone = entityOn.getPartTone(placementDefinition.toneIndex);
             if (partTone == null) {
-                if (masterEntity.subDefinition.partTones != null && masterEntity.subDefinition.partTones.size() >= placementDefinition.toneIndex) {
-                    partTone = masterEntity.subDefinition.partTones.get(placementDefinition.toneIndex - 1);
-                }
+                partTone = masterEntity.getPartTone(placementDefinition.toneIndex);
             }
             if (partTone != null) {
                 for (JSONSubDefinition subDefinition : definition.definitions) {
@@ -592,8 +591,8 @@ public abstract class APart extends AEntityF_Multipart<JSONPart> {
     }
 
     @Override
-    public String getTexture() {
-        if (subDefinition.useVehicleTexture) {
+    public String getPreviewTexture(JSONSubDefinition basePaint, Map<JSONPaintGroup, PaintDefinition> previewOptions) {
+        if (usesVehicleTexture(basePaint, previewOptions)) {
             if (vehicleOn != null) {
                 return vehicleOn.getTexture();
             } else if (definition.generic.benchTexture != null) {
@@ -602,8 +601,13 @@ public abstract class APart extends AEntityF_Multipart<JSONPart> {
                 return null;
             }
         } else {
-            return super.getTexture();
+            return super.getPreviewTexture(basePaint, previewOptions);
         }
+    }
+
+    @Override
+    protected AEntityD_Definable<?> getInheritedPaintSource(JSONSubDefinition basePaint, Map<JSONPaintGroup, PaintDefinition> previewOptions) {
+        return usesVehicleTexture(basePaint, previewOptions) ? vehicleOn : null;
     }
 
     @Override

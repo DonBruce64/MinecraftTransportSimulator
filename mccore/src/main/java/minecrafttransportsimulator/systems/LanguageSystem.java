@@ -239,6 +239,7 @@ public class LanguageSystem {
     public static final LanguageEntry DEATH_HITBOX_PLAYER = new LanguageEntry("death.hitbox.player", "%s hit %s with a lethal object");
 
     public static final LanguageEntry GUI_CONFIRM = new LanguageEntry("gui.confirm", "CONFIRM");
+    public static final LanguageEntry GUI_PAINTGUN_NONE = new LanguageEntry("gui.paintgun.none", "None");
     public static final LanguageEntry GUI_MASTERCONFIG = new LanguageEntry("gui.masterconfig", "Open configuration screen");
     public static final LanguageEntry GUI_IMPORT = new LanguageEntry("gui.import", "Import Packs (Developers Only)");
 

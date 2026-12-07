@@ -47,6 +47,7 @@ import minecrafttransportsimulator.jsondefs.JSONBullet;
 import minecrafttransportsimulator.jsondefs.JSONDecor;
 import minecrafttransportsimulator.jsondefs.JSONInstrument;
 import minecrafttransportsimulator.jsondefs.JSONItem;
+import minecrafttransportsimulator.jsondefs.JSONPaintGroup;
 import minecrafttransportsimulator.jsondefs.JSONPanel;
 import minecrafttransportsimulator.jsondefs.JSONPart;
 import minecrafttransportsimulator.jsondefs.JSONPoleComponent;
@@ -679,6 +680,7 @@ public class JSONParser {
                 ((AJSONItem) definitionToOverride).general = ((AJSONItem) loadedDefinition).general;
                 if (definitionToOverride instanceof AJSONMultiModelProvider) {
                     ((AJSONMultiModelProvider) definitionToOverride).definitions = ((AJSONMultiModelProvider) loadedDefinition).definitions;
+                    ((AJSONMultiModelProvider) definitionToOverride).subDefinitions = ((AJSONMultiModelProvider) loadedDefinition).subDefinitions;
                     ((AJSONMultiModelProvider) definitionToOverride).variableModifiers = ((AJSONMultiModelProvider) loadedDefinition).variableModifiers;
                     ((AJSONMultiModelProvider) definitionToOverride).rendering = ((AJSONMultiModelProvider) loadedDefinition).rendering;
                     ((AJSONMultiModelProvider) definitionToOverride).constantValues = ((AJSONMultiModelProvider) loadedDefinition).constantValues;
@@ -791,6 +793,21 @@ public class JSONParser {
                         }
                     } else if (!recursiveObject.getClass().isEnum()) {
                         validateFields(recursiveObject, priorObjects + field.getName() + "/", 1);
+                    }
+                }
+            }
+        }
+
+        if (obj instanceof AJSONMultiModelProvider) {
+            Set<String> groupKeys = new HashSet<>();
+            for (JSONPaintGroup group : ((AJSONMultiModelProvider) obj).getPaintGroups()) {
+                if (group.getKey().trim().isEmpty() || !groupKeys.add(group.getKey())) {
+                    throw new IllegalArgumentException(priorObjects + "subDefinitions needs a unique non-empty key for each group: " + group.getKey());
+                }
+                Set<String> optionNames = new HashSet<>();
+                for (JSONSubDefinition option : group.definitions) {
+                    if (option.subName.trim().isEmpty() || !optionNames.add(option.subName)) {
+                        throw new IllegalArgumentException(priorObjects + "subDefinitions/" + group.getKey() + " needs a unique non-empty subName for each option: " + option.subName);
                     }
                 }
             }
