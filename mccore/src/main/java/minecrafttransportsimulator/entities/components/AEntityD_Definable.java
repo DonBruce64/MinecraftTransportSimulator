@@ -268,16 +268,7 @@ public abstract class AEntityD_Definable<JSONDefinition extends AJSONMultiModelP
         addVariable(this.repairedVar = new ComputedVariable(this, REPAIRED_NAME, data));
         performCommonConstructionWork();
 
-        IWrapperNBT paintData = data != null ? data.getData(PAINT_SELECTIONS_TAG) : null;
-        if (paintData != null) {
-            for (JSONPaintGroup group : definition.getPaintGroups()) {
-                PaintDefinition option = group.getDefinition(paintData.getString(group.getKey()));
-                if (option != null) {
-                    paintSelections.put(group.getKey(), option.subName);
-                    setPaintConstants(option, true);
-                }
-            }
-        }
+        initializePaintSelections(data);
     }
 
     /**
@@ -291,6 +282,30 @@ public abstract class AEntityD_Definable<JSONDefinition extends AJSONMultiModelP
         addVariable(this.repaintedVar = new ComputedVariable(this, "repainted"));
         addVariable(this.repairedVar = new ComputedVariable(this, REPAIRED_NAME));
         performCommonConstructionWork();
+        initializePaintSelections(null);
+    }
+
+    private void initializePaintSelections(IWrapperNBT data) {
+        IWrapperNBT savedPaint = data != null ? data.getData(PAINT_SELECTIONS_TAG) : null;
+        Map<String, String> defaults = subDefinition.defaultSubDefinitions;
+        if (savedPaint == null) {
+            //Older saved entities have a pack identity or UUID. Packed multipart items strip
+            //both, but retain the flag recording that their default parts were already spawned.
+            if (defaults == null || defaults.isEmpty() || (data != null && (data.hasKey("packID")
+                    || data.hasKey(UNIQUE_UUID_TAG_NAME) || data.getBoolean(AEntityF_Multipart.SPAWNED_DEFAULT_PARTS_TAG)))) {
+                return;
+            }
+        }
+
+        for (JSONPaintGroup group : definition.getPaintGroups()) {
+            String key = group.getKey();
+            String subName = savedPaint != null ? savedPaint.getString(key) : defaults.get(key);
+            PaintDefinition option = group.getDefinition(subName);
+            if (option != null) {
+                paintSelections.put(key, option.subName);
+                setPaintConstants(option, true);
+            }
+        }
     }
 
     private void performCommonConstructionWork() {
@@ -661,7 +676,7 @@ public abstract class AEntityD_Definable<JSONDefinition extends AJSONMultiModelP
      * The default is to just return our item without data, but this is not assured if this function is overridden.
      */
     public IWrapperItemStack getStack() {
-        IWrapperNBT stackData = paintSelections.isEmpty() ? null : InterfaceManager.coreInterface.getNewNBTWrapper();
+        IWrapperNBT stackData = shouldSavePaintSelections() ? InterfaceManager.coreInterface.getNewNBTWrapper() : null;
         if (stackData != null) {
             savePaintSelections(stackData);
         }
@@ -1746,8 +1761,13 @@ public abstract class AEntityD_Definable<JSONDefinition extends AJSONMultiModelP
         return data;
     }
 
+    private boolean shouldSavePaintSelections() {
+        //An empty saved compound preserves an explicit None on a variant with default paint.
+        return !paintSelections.isEmpty() || (subDefinition.defaultSubDefinitions != null && !subDefinition.defaultSubDefinitions.isEmpty());
+    }
+
     private void savePaintSelections(IWrapperNBT data) {
-        if (paintSelections.isEmpty()) {
+        if (!shouldSavePaintSelections()) {
             data.deleteEntry(PAINT_SELECTIONS_TAG);
         } else {
             IWrapperNBT paintData = InterfaceManager.coreInterface.getNewNBTWrapper();
