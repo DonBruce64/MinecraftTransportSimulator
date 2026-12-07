@@ -1,9 +1,11 @@
 package minecrafttransportsimulator.jsondefs;
 
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import minecrafttransportsimulator.jsondefs.JSONPaintGroup.PaintDefinition;
 import minecrafttransportsimulator.packloading.JSONParser.JSONDescription;
 import minecrafttransportsimulator.packloading.JSONParser.JSONRequired;
 import minecrafttransportsimulator.packloading.PackResourceLoader;
@@ -30,6 +32,22 @@ public abstract class AJSONMultiModelProvider extends AJSONItem {
             }
         }
         return null;
+    }
+
+    /**Returns the factory paint selections in group priority order.**/
+    public Map<JSONPaintGroup, PaintDefinition> getDefaultPaintOptions(JSONSubDefinition basePaint) {
+        if (basePaint.defaultSubDefinitions == null || basePaint.defaultSubDefinitions.isEmpty()) {
+            return Collections.emptyMap();
+        }
+
+        Map<JSONPaintGroup, PaintDefinition> options = new LinkedHashMap<>();
+        for (JSONPaintGroup group : getPaintGroups()) {
+            PaintDefinition option = group.getDefinition(basePaint.defaultSubDefinitions.get(group.getKey()));
+            if (option != null) {
+                options.put(group, option);
+            }
+        }
+        return options;
     }
 
     @JSONDescription("A mapping of constant-value variable names to values.  These variables will be added into the listing of active variables the moment the JSON is loaded. Note that they CAN be over-written if referenced as such, so keep this in mind.")

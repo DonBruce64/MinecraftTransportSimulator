@@ -287,25 +287,20 @@ public abstract class AEntityD_Definable<JSONDefinition extends AJSONMultiModelP
 
     private void initializePaintSelections(IWrapperNBT data) {
         IWrapperNBT savedPaint = data != null ? data.getData(PAINT_SELECTIONS_TAG) : null;
-        Map<String, String> defaults = subDefinition.defaultSubDefinitions;
-        if (savedPaint == null) {
-            //Older saved entities have a pack identity or UUID. Packed multipart items strip
+        if (savedPaint != null) {
+            for (JSONPaintGroup group : definition.getPaintGroups()) {
+                PaintDefinition option = group.getDefinition(savedPaint.getString(group.getKey()));
+                if (option != null) {
+                    paintSelections.put(group.getKey(), option.subName);
+                }
+            }
+        } else if (data == null || (!data.hasKey("packID") && !data.hasKey(UNIQUE_UUID_TAG_NAME)
+                && !data.getBoolean(AEntityF_Multipart.SPAWNED_DEFAULT_PARTS_TAG))) {
+            //Older saved entities carry a pack identity or UUID. Packed multipart items strip
             //both, but retain the flag recording that their default parts were already spawned.
-            if (defaults == null || defaults.isEmpty() || (data != null && (data.hasKey("packID")
-                    || data.hasKey(UNIQUE_UUID_TAG_NAME) || data.getBoolean(AEntityF_Multipart.SPAWNED_DEFAULT_PARTS_TAG)))) {
-                return;
-            }
+            definition.getDefaultPaintOptions(subDefinition).forEach((group, option) -> paintSelections.put(group.getKey(), option.subName));
         }
-
-        for (JSONPaintGroup group : definition.getPaintGroups()) {
-            String key = group.getKey();
-            String subName = savedPaint != null ? savedPaint.getString(key) : defaults.get(key);
-            PaintDefinition option = group.getDefinition(subName);
-            if (option != null) {
-                paintSelections.put(key, option.subName);
-                setPaintConstants(option, true);
-            }
-        }
+        restorePaintConstants();
     }
 
     private void performCommonConstructionWork() {
