@@ -34,4 +34,35 @@ public interface IPlayerLimbModelPart {
     void setPlayerLimbProximalOffset(float offset);
 
     float getPlayerLimbProximalOffset();
+
+    /** Captures the applied pose for model parts whose animation runs during rendering. */
+    default void capturePlayerLimbRenderPose(boolean controlled) {
+    }
+
+    /** Returns the pose shared by the limb and its clothing or armor copies. */
+    default LimbRenderPose getPlayerLimbRenderPose() {
+        return null;
+    }
+
+    /** Associates a replacement mesh with the limb it renders beneath. */
+    default void setPlayerLimbRenderParent(IPlayerLimbModelPart parent) {
+    }
+
+    final class LimbRenderPose {
+        public final float x;
+        public final float y;
+        public final float z;
+        public final float xRot;
+        public final float yRot;
+        public final float zRot;
+
+        public LimbRenderPose(float x, float y, float z, float xRot, float yRot, float zRot) {
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.xRot = xRot;
+            this.yRot = yRot;
+            this.zRot = zRot;
+        }
+    }
 }

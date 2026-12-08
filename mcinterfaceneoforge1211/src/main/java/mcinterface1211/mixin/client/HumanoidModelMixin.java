@@ -34,8 +34,9 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
     @SuppressWarnings("unchecked")
     @Inject(method = "setupAnim", at = @At(value = "TAIL"))
     public void inject_setupAnim(T entity, float limbSwing, float limbSwingAmount, float ageInTicks, float netHeadYaw, float headPitch, CallbackInfo ci) {
-        if (ConfigSystem.client.renderingSettings.playerTweaks.value) {
-            HumanoidModel<T> model = (HumanoidModel<T>) ((Object) this);
+        HumanoidModel<T> model = (HumanoidModel<T>) ((Object) this);
+        boolean playerTweaks = ConfigSystem.client.renderingSettings.playerTweaks.value;
+        if (playerTweaks) {
             WrapperEntity entityWrapper = WrapperEntity.getWrapperFor(entity);
             AEntityB_Existing ridingEntity = entityWrapper.getEntityRiding();
 
@@ -119,28 +120,28 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
                     }
                 }
             }
+        }
 
-            //Run this last so vehicle-authored poses take priority over vanilla and gun changes.
-            //Vehicle poses are for players only; other humanoids keep their vanilla limbs.
-            if (entity instanceof Player) {
-                WrapperPlayer poseWrapper = WrapperPlayer.getWrapperFor((Player) entity);
-                float partialTicks = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false);
-                applyVehiclePose(model.leftArm, poseWrapper, PlayerLimb.armLeft, partialTicks);
-                applyVehiclePose(model.rightArm, poseWrapper, PlayerLimb.armRight, partialTicks);
-                applyVehiclePose(model.leftLeg, poseWrapper, PlayerLimb.legLeft, partialTicks);
-                applyVehiclePose(model.rightLeg, poseWrapper, PlayerLimb.legRight, partialTicks);
-            }
+        //Resolve poses after the vanilla and MTS rider poses. Clear overrides when tweaks are disabled.
+        if (entity instanceof Player) {
+            WrapperPlayer poseWrapper = WrapperPlayer.getWrapperFor((Player) entity);
+            float partialTicks = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false);
+            applyVehiclePose(model.leftArm, poseWrapper, PlayerLimb.armLeft, partialTicks, playerTweaks);
+            applyVehiclePose(model.rightArm, poseWrapper, PlayerLimb.armRight, partialTicks, playerTweaks);
+            applyVehiclePose(model.leftLeg, poseWrapper, PlayerLimb.legLeft, partialTicks, playerTweaks);
+            applyVehiclePose(model.rightLeg, poseWrapper, PlayerLimb.legRight, partialTicks, playerTweaks);
         }
     }
 
-    private static void applyVehiclePose(ModelPart modelPart, WrapperPlayer rider, PlayerLimb limb, float partialTicks) {
+    private static void applyVehiclePose(ModelPart modelPart, WrapperPlayer rider, PlayerLimb limb, float partialTicks, boolean playerTweaks) {
         IPlayerLimbModelPart scalablePart = (IPlayerLimbModelPart) (Object) modelPart;
         boolean arm = limb == PlayerLimb.armLeft || limb == PlayerLimb.armRight;
         scalablePart.setPlayerLimbLengthScale(1);
         scalablePart.setPlayerLimbScale(1, 1, 1);
         scalablePart.setPlayerLimbProximalOffset(arm ? armProximalOffset : 0);
         scalablePart.setPlayerLimbScaleAnchor(arm ? (limb == PlayerLimb.armLeft ? 1F : -1F) / 16F : 0, arm ? 10F / 16F : 12F / 16F);
-        if (PlayerAnimationSystem.getPose(rider, limb, partialTicks, vehicleLimbPose)) {
+        boolean controlled = playerTweaks && PlayerAnimationSystem.getPose(rider, limb, partialTicks, vehicleLimbPose);
+        if (controlled) {
             float blend = (float) vehicleLimbPose.blend;
             modelPart.xRot += ((float) vehicleLimbPose.rotationX - modelPart.xRot) * blend;
             modelPart.yRot += ((float) vehicleLimbPose.rotationY - modelPart.yRot) * blend;
@@ -148,5 +149,6 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
             scalablePart.setPlayerLimbLengthScale(1 + ((float) vehicleLimbPose.lengthScale - 1) * blend);
             scalablePart.setPlayerLimbScale(1 + ((float) vehicleLimbPose.scaleX - 1) * blend, 1 + ((float) vehicleLimbPose.scaleY - 1) * blend, 1 + ((float) vehicleLimbPose.scaleZ - 1) * blend);
         }
+        scalablePart.capturePlayerLimbRenderPose(controlled);
     }
 }
