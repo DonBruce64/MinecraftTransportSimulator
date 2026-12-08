@@ -6,6 +6,7 @@ import minecrafttransportsimulator.baseclasses.Point3D;
 import minecrafttransportsimulator.entities.components.AEntityB_Existing;
 import minecrafttransportsimulator.entities.instances.EntityRadio;
 import minecrafttransportsimulator.jsondefs.JSONSound;
+import minecrafttransportsimulator.mcinterface.IWrapperPlayer;
 import minecrafttransportsimulator.mcinterface.InterfaceManager;
 
 /**
@@ -18,6 +19,8 @@ import minecrafttransportsimulator.mcinterface.InterfaceManager;
  * @author don_bruce
  */
 public class SoundInstance {
+    //343 meters per second, expressed in blocks per tick at 20 ticks per second.
+    private static final double SPEED_OF_SOUND = 343.0 / 20.0;
     private static final Random soundRandom = new Random();
 
     public final AEntityB_Existing entity;
@@ -59,5 +62,45 @@ public class SoundInstance {
         } else {
             position.set(entity.position);
         }
+    }
+
+    /**
+     * Returns the pitch to play after accounting for motion along the line from the sound to the listener.
+     * Call after {@link #updatePosition()} so the direction and source speed include the sound's offset.
+     */
+    public float getPlaybackPitch(IWrapperPlayer player) {
+        if (soundDef == null || !soundDef.looping || soundDef.blockDoppler || player == null) {
+            return pitch;
+        }
+        AEntityB_Existing riddenEntity = player.getEntityRiding();
+        if (entity.equals(riddenEntity)) {
+            return pitch;
+        }
+
+        Point3D direction = player.getEyePosition().copy().subtract(position);
+        double distance = direction.length();
+        if (distance < 1.0E-6 || !Double.isFinite(distance)) {
+            return pitch;
+        }
+        direction.scale(1.0 / distance);
+
+        //Use actual displacement for MTS entities because their physics motion can be scaled before movement.
+        Point3D listenerVelocity = riddenEntity != null && riddenEntity.requiresDeltaUpdates()
+            ? riddenEntity.position.copy().subtract(riddenEntity.prevPosition)
+            : player.getVelocity();
+        double listenerSpeed = listenerVelocity.dotProduct(direction, false);
+        double sourceSpeed = 0.0;
+        if (entity.requiresDeltaUpdates()) {
+            Point3D previousPosition = soundDef.pos != null
+                ? soundDef.pos.copy().rotate(entity.prevOrientation).add(entity.prevPosition)
+                : entity.prevPosition;
+            sourceSpeed = position.copy().subtract(previousPosition).dotProduct(direction, false);
+        }
+
+        //Keep the ratio defined near the speed of sound and retain the original 25% pitch limits.
+        double minimumWaveSpeed = SPEED_OF_SOUND * 0.05;
+        double factor = Math.max(minimumWaveSpeed, SPEED_OF_SOUND - listenerSpeed)
+            / Math.max(minimumWaveSpeed, SPEED_OF_SOUND - sourceSpeed);
+        return Double.isFinite(factor) ? pitch * (float) Math.max(0.75, Math.min(1.25, factor)) : pitch;
     }
 }
