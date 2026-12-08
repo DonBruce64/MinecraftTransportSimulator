@@ -1,5 +1,7 @@
 package mcinterface1122;
 
+import java.util.UUID;
+
 import java.nio.FloatBuffer;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -173,11 +175,11 @@ public class InterfaceClient implements IInterfaceClient {
         FMLCommonHandler.instance().showGuiScreen(new BuilderGUI(gui));
     }
 
-    public void openInventoryGUI(IWrapperNBT inventoryData, int inventorySize, int stackSize, String texture, int heldPlayerSlot, int windowID) {
+    public void openInventoryGUI(IWrapperNBT inventoryData, int inventorySize, int stackSize, String texture, int heldPlayerSlot, int windowID, UUID fuelPumpID) {
         Minecraft minecraft = Minecraft.getMinecraft();
         WrapperWorld world = WrapperWorld.getWrapperFor(minecraft.world);
         EntityInventoryContainer inventory = new EntityInventoryContainer(world, inventoryData, inventorySize, stackSize);
-        BuilderInventoryContainerMenu menu = new BuilderInventoryContainerMenu(minecraft.player.inventory, inventory, texture, null, heldPlayerSlot);
+        BuilderInventoryContainerMenu menu = new BuilderInventoryContainerMenu(minecraft.player.inventory, inventory, texture, null, heldPlayerSlot, fuelPumpID);
         menu.windowId = windowID;
         minecraft.player.openContainer = menu;
         minecraft.displayGuiScreen(new BuilderInventoryContainerScreen(menu));

@@ -2,6 +2,7 @@ package mcinterface1122;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
 
 import minecrafttransportsimulator.baseclasses.Point3D;
 import minecrafttransportsimulator.items.components.AItemBase;
@@ -146,6 +147,11 @@ public class WrapperPlayer extends WrapperEntity implements IWrapperPlayer {
     }
 
     @Override
+    public IWrapperItemStack getOffhandStack() {
+        return new WrapperItemStack(player.getHeldItemOffhand());
+    }
+
+    @Override
     public void setHeldStack(IWrapperItemStack stack) {
         player.inventory.setInventorySlotContents(getHotbarIndex(), ((WrapperItemStack) stack).stack);
     }
@@ -186,9 +192,9 @@ public class WrapperPlayer extends WrapperEntity implements IWrapperPlayer {
     }
 
     @Override
-    public void openInventoryGUI(EntityInventoryContainer inventory, String texture, IWrapperItemStack inventoryItem) {
+    public void openInventoryGUI(EntityInventoryContainer inventory, String texture, IWrapperItemStack inventoryItem, UUID fuelPumpID) {
         int heldPlayerSlot = inventoryItem != null ? getHotbarIndex() : -1;
-        InterfacePacket.openInventoryGUI((EntityPlayerMP) player, inventory, texture, inventoryItem, heldPlayerSlot);
+        InterfacePacket.openInventoryGUI((EntityPlayerMP) player, inventory, texture, inventoryItem, heldPlayerSlot, fuelPumpID);
     }
 
     /**

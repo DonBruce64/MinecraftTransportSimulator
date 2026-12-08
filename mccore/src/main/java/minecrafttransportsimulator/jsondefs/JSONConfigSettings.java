@@ -147,6 +147,7 @@ public class JSONConfigSettings {
                                     fluids.put("lava", 1.0);
                                     fluids.put("gasoline", 1.0);
                                     fluids.put("ethanol", 0.85);
+                                    fluids.put("bioethanol", 0.85);
                                     break;
                                 }
                                 case DIESEL: {
@@ -155,11 +156,18 @@ public class JSONConfigSettings {
                                     fluids.put("biodiesel", 0.8);
                                     fluids.put("creosote", 0.7);
                                     fluids.put("oil", 0.5);
+                                    fluids.put("kerosene", 0.90);
+                                    fluids.put("naphtha", 0.75);
+                                    fluids.put("diesel_sulfur", 0.85);
+                                    fluids.put("fuel_oil", 0.75);
+                                    fluids.put("high_power_biodiesel", 1.10);
+                                    fluids.put("refined_fuel", 1.05);
                                     break;
                                 }
                                 case AVGAS: {
                                     fluids.put("lava", 1.0);
                                     fluids.put("gasoline", 1.0);
+                                    fluids.put("kerosene", 0.95);
                                     break;
                                 }
                                 case REDSTONE: {

@@ -50,6 +50,9 @@ public class PacketPlayerItemTransfer extends APacketEntityInteract<EntityInvent
 
     @Override
     public boolean handle(AWrapperWorld world, EntityInventoryContainer inventory, IWrapperPlayer player) {
+        if (!inventory.acceptsLegacyMenuChanges()) {
+            return false;
+        }
         IWrapperInventory playerInventory = player.getInventory();
         if (inventorySlot != -1) {
             IWrapperItemStack stackToTransfer = inventory.getStack(inventorySlot);

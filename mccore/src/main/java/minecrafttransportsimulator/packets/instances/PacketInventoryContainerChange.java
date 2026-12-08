@@ -45,7 +45,9 @@ public class PacketInventoryContainerChange extends APacketEntity<EntityInventor
 
     @Override
     public boolean handle(AWrapperWorld world, EntityInventoryContainer inventory) {
-        inventory.setStack(stackToChangeTo, index);
+        if (world.isClient() || inventory.acceptsLegacyMenuChanges()) {
+            inventory.setStack(stackToChangeTo, index);
+        }
         return false;
     }
 }

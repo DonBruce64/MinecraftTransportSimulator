@@ -59,10 +59,7 @@ public class PacketEntityGUIRequest extends APacketEntityInteract<AEntityB_Exist
                 new GUIInventoryContainer(((TileEntityChest) entity).inventory, ((TileEntityChest) entity).subDefinition.inventoryTexture, false);
                 break;
             case FUEL_PUMP:
-                new GUIFuelPump((ATileEntityFuelPump) entity, false);
-                break;
-            case FUEL_PUMP_CONFIG:
-                new GUIFuelPump((ATileEntityFuelPump) entity, true);
+                new GUIFuelPump((ATileEntityFuelPump) entity);
                 break;
             case PACK_EXPORTER:
                 new GUIPackExporter((EntityVehicleF_Physics) entity);
@@ -90,7 +87,7 @@ public class PacketEntityGUIRequest extends APacketEntityInteract<AEntityB_Exist
         INSTRUMENTS,
         INVENTORY_CHEST,
         FUEL_PUMP,
-        FUEL_PUMP_CONFIG,
+        FUEL_PUMP_CONFIG, // Reserved for the old pump screen.
         PACK_EXPORTER,
         PAINT_GUN,
         PART_BENCH,

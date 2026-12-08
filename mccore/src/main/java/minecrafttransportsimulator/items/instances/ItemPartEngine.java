@@ -23,8 +23,8 @@ public class ItemPartEngine extends AItemPart {
     }
 
     @Override
-    public boolean isPartValidForPackDef(JSONPartDefinition placementDefinition, JSONSubDefinition subDefinition, boolean checkMinMax) {
-        return super.isPartValidForPackDef(placementDefinition, subDefinition, checkMinMax) && (!checkMinMax || (placementDefinition.minValue <= definition.engine.fuelConsumption && placementDefinition.maxValue >= definition.engine.fuelConsumption));
+    public PartSlotFit getPartSlotFit(JSONPartDefinition placementDefinition) {
+        return compareSlotValue(placementDefinition, definition.engine.fuelConsumption);
     }
 
     @Override

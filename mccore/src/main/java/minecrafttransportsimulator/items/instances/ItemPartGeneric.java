@@ -16,8 +16,11 @@ public class ItemPartGeneric extends AItemPart {
     }
 
     @Override
-    public boolean isPartValidForPackDef(JSONPartDefinition placementDefinition, JSONSubDefinition subDefinition, boolean checkMinMax) {
-        return super.isPartValidForPackDef(placementDefinition, subDefinition, checkMinMax) && (!checkMinMax || ((placementDefinition.minValue <= definition.generic.height && placementDefinition.maxValue >= definition.generic.height) || (placementDefinition.minValue == 0 && placementDefinition.maxValue == 0)));
+    public PartSlotFit getPartSlotFit(JSONPartDefinition placementDefinition) {
+        if (placementDefinition.minValue == 0 && placementDefinition.maxValue == 0) {
+            return PartSlotFit.FITS;
+        }
+        return compareSlotValue(placementDefinition, definition.generic.height);
     }
 
     @Override

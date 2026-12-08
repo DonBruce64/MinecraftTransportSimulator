@@ -8,6 +8,8 @@ import minecrafttransportsimulator.mcinterface.IWrapperNBT;
 import minecrafttransportsimulator.mcinterface.IWrapperPlayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.BucketItem;
+import net.minecraft.world.item.MilkBucketItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.RecipeHolder;
@@ -18,6 +20,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.component.CustomData;
 import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.common.Tags;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
 import net.neoforged.neoforge.fluids.capability.IFluidHandlerItem;
@@ -142,6 +145,14 @@ public class WrapperItemStack implements IWrapperItemStack {
     @Override
     public IWrapperItemStack split(int qty) {
         return new WrapperItemStack(stack.split(qty));
+    }
+
+    @Override
+    public boolean isBucket() {
+        if (stack.getItem() instanceof BucketItem || stack.getItem() instanceof MilkBucketItem) {
+            return true;
+        }
+        return stack.is(Tags.Items.BUCKETS) || IWrapperItemStack.hasBucketItemName(BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath());
     }
 
     @Override

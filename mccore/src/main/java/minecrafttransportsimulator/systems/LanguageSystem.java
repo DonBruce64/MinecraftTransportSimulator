@@ -393,6 +393,8 @@ public class LanguageSystem {
     public static final LanguageEntry INTERACT_VEHICLE_NOSPACE = new LanguageEntry("interact.vehicle.nospace", "There is not enough space to place down this vehicle here.");
     public static final LanguageEntry INTERACT_VEHICLE_JUMPERPACK = new LanguageEntry("interact.vehicle.jumperpack", "Charged vehicle battery to maximum.");
     public static final LanguageEntry INTERACT_VEHICLE_NOFUEL = new LanguageEntry("interact.vehicle.nofuel", "There is no fuel in this vehicle.  The engine cannot start!");
+    public static final LanguageEntry INTERACT_VEHICLE_BUCKET_HINT = new LanguageEntry("interact.vehicle.buckethint", "Place a §6fuel pump §ffirst!");
+    public static final LanguageEntry INTERACT_VEHICLE_WRENCH_HINT = new LanguageEntry("interact.vehicle.wrenchhint", "Use a §6wrench §fto pick up vehicles!");
     public static final LanguageEntry INTERACT_VEHICLE_DISMOUNTCONFIRM = new LanguageEntry("interact.vehicle.dismountconfirm", "Press Shift again to dismount");
     public static final LanguageEntry INTERACT_MOUSEYOKE_ENABLED = new LanguageEntry("interact.mouseyoke.enabled", "Mouse Yoke enabled");
     public static final LanguageEntry INTERACT_MOUSEYOKE_DISABLED = new LanguageEntry("interact.mouseyoke.disabled", "Mouse Yoke disabled");
@@ -407,6 +409,9 @@ public class LanguageSystem {
     public static final LanguageEntry INTERACT_ARCADEMODE_NOTICE_MODE_DEFAULT = new LanguageEntry("interact.arcademode.notice.mode.default", "This mode defaults to %1$s. Press [%2$s] to switch. Your choice is remembered separately for each mode.");
     public static final LanguageEntry INTERACT_ARCADEMODE_NOTICE_MODE_OVERRIDE = new LanguageEntry("interact.arcademode.notice.mode.override", "This mode is set to %1$s from your saved choice. Press [%2$s] to switch. Your choice is remembered separately for each mode.");
     
+    public static final LanguageEntry INTERACT_PART_INSTALL_TOO_SMALL = new LanguageEntry("interact.partinstall.toosmall", "This part is too small to fit!");
+    public static final LanguageEntry INTERACT_PART_INSTALL_TOO_BIG = new LanguageEntry("interact.partinstall.toobig", "This part is too big to fit!");
+
     public static final LanguageEntry INTERACT_PARTREMOVE_HASPARTS = new LanguageEntry("interact.partremove.hasparts", "You must first remove all parts from this part to remove it!");
     public static final LanguageEntry INTERACT_PARTREMOVE_WRENCH = new LanguageEntry("interact.partremove.wrench", "This part requires a wrench to remove!");
     public static final LanguageEntry INTERACT_PARTREMOVE_SCREWDRIVER = new LanguageEntry("interact.partremove.screwdriver", "This part requires a screwdriver to remove!");

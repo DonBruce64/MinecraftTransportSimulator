@@ -86,19 +86,40 @@ public abstract class AItemPart extends AItemSubTyped<JSONPart> implements IItem
      * type, but the wrong size).
      */
     public boolean isPartValidForPackDef(JSONPartDefinition placementDefinition, JSONSubDefinition subDefinition, boolean checkMinMax) {
-        //First make sure we are the right type.
-        if (placementDefinition.types.contains(definition.generic.type) && (placementDefinition.validSubNames == null || placementDefinition.validSubNames.contains(subDefinition.subName))) {
-            //Check if our custom type matches, or if we aren't a custom type and the definition doesn't care.
-            if (placementDefinition.customTypes == null) {
-                return definition.generic.customType == null;
-            } else if (definition.generic.customType == null) {
-                return placementDefinition.customTypes == null || placementDefinition.customTypes.contains("");
-            } else {
-                return placementDefinition.customTypes.contains(definition.generic.customType);
-            }
-        } else {
+        if (!placementDefinition.types.contains(definition.generic.type)
+                || (placementDefinition.validSubNames != null && !placementDefinition.validSubNames.contains(subDefinition.subName))) {
             return false;
         }
+
+        String customType = definition.generic.customType;
+        boolean customTypeMatches = placementDefinition.customTypes == null
+            ? customType == null : placementDefinition.customTypes.contains(customType == null ? "" : customType);
+        return customTypeMatches && (!checkMinMax || getPartSlotFit(placementDefinition) == PartSlotFit.FITS);
+    }
+
+    /**
+     * Checks the slot's value range for this part. Part types without a slot value fit any range.
+     */
+    public PartSlotFit getPartSlotFit(JSONPartDefinition placementDefinition) {
+        return PartSlotFit.FITS;
+    }
+
+    protected static PartSlotFit compareSlotValue(JSONPartDefinition placementDefinition, float value) {
+        if (placementDefinition.minValue <= value && value <= placementDefinition.maxValue) {
+            return PartSlotFit.FITS;
+        } else if (value < placementDefinition.minValue) {
+            return PartSlotFit.TOO_SMALL;
+        } else if (value > placementDefinition.maxValue) {
+            return PartSlotFit.TOO_BIG;
+        }
+        return PartSlotFit.INVALID;
+    }
+
+    public enum PartSlotFit {
+        FITS,
+        TOO_SMALL,
+        TOO_BIG,
+        INVALID
     }
 
     /**

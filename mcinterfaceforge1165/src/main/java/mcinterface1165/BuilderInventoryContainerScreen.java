@@ -1,10 +1,15 @@
 package mcinterface1165;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import org.lwjgl.glfw.GLFW;
 
 import com.mojang.blaze3d.matrix.MatrixStack;
+import minecrafttransportsimulator.blocks.tileentities.instances.ATileEntityFuelPump;
+import minecrafttransportsimulator.guis.instances.FuelPumpMenu;
+import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.client.gui.screen.inventory.ContainerScreen;
 import net.minecraft.util.text.ITextComponent;
+import net.minecraft.util.text.StringTextComponent;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.entity.player.PlayerInventory;
 
@@ -31,8 +36,42 @@ public class BuilderInventoryContainerScreen extends ContainerScreen<BuilderInve
     }
 
     @Override
+    protected void init() {
+        super.init();
+        FuelPumpMenu pump = menu.getFuelPump();
+        if (pump != null) {
+            for (int offer = 0; offer < ATileEntityFuelPump.OFFER_SLOTS; ++offer) {
+                final int slot = offer;
+                TextFieldWidget field = new TextFieldWidget(font, leftPos + FuelPumpMenu.amountX(offer), topPos + FuelPumpMenu.offerY(offer),
+                    FuelPumpMenu.AMOUNT_WIDTH, 16, new StringTextComponent("Fuel amount"));
+                field.setMaxLength(10);
+                field.setFilter(FuelPumpMenu::isValidAmount);
+                field.setValue(pump.getAmount(offer));
+                field.setResponder(text -> pump.editAmount(slot, text));
+                addButton(field);
+            }
+        }
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (getFocused() instanceof TextFieldWidget && ((TextFieldWidget) getFocused()).canConsumeInput() && keyCode != GLFW.GLFW_KEY_ESCAPE && keyCode != GLFW.GLFW_KEY_TAB) {
+            getFocused().keyPressed(keyCode, scanCode, modifiers);
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
     public void render(MatrixStack poseStack, int mouseX, int mouseY, float partialTick) {
         super.render(poseStack, mouseX, mouseY, partialTick);
+        if (menu.getFuelPump() != null) {
+            for (int offer = 0; offer < ATileEntityFuelPump.OFFER_SLOTS; ++offer) {
+                font.draw(poseStack, menu.getFuelPump().getAmountUnit(), leftPos + FuelPumpMenu.amountX(offer) + FuelPumpMenu.AMOUNT_WIDTH + 3,
+                    topPos + FuelPumpMenu.offerY(offer) + 4, 0x404040);
+            }
+            font.draw(poseStack, "Payments", leftPos + 8, topPos + FuelPumpMenu.PAYMENT_Y - 10, 0x404040);
+        }
         renderTooltip(poseStack, mouseX, mouseY);
     }
 
@@ -49,6 +88,14 @@ public class BuilderInventoryContainerScreen extends ContainerScreen<BuilderInve
             blit(poseStack, x, y, 194, 0, 18, 18, 256, 256);
         }
 
+        if (menu.getFuelPump() != null) {
+            for (int offer = 0; offer < ATileEntityFuelPump.OFFER_SLOTS; ++offer) {
+                int x = leftPos + FuelPumpMenu.offerX(offer) - 1;
+                int y = topPos + FuelPumpMenu.offerY(offer) - 1;
+                blit(poseStack, x, y, 194, 0, 18, 18, 256, 256);
+            }
+        }
+
         if (menu.getMaxRowOffset() > 0) {
             blit(poseStack, leftPos + 174, topPos + 11, 220, 0, 12, 7, 256, 256);
             blit(poseStack, leftPos + 174, topPos + 112, 232, 0, 12, 7, 256, 256);
@@ -60,6 +107,10 @@ public class BuilderInventoryContainerScreen extends ContainerScreen<BuilderInve
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (getFocused() instanceof TextFieldWidget && !getFocused().isMouseOver(mouseX, mouseY)) {
+            ((TextFieldWidget) getFocused()).setFocus(false);
+            setFocused(null);
+        }
         if (button == 0 && menu.getMaxRowOffset() > 0) {
             if (isInside(mouseX, mouseY, SCROLLBAR_X, 11, SCROLLBAR_WIDTH, 7)) {
                 changeRow(menu.getRowOffset() - 1);

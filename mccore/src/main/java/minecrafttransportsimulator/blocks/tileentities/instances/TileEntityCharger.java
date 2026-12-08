@@ -66,6 +66,11 @@ public class TileEntityCharger extends ATileEntityFuelPump implements ITileEntit
     }
 
     @Override
+    public String getAmountUnit() {
+        return "";
+    }
+
+    @Override
     protected boolean hasFuel() {
         return internalBuffer > 0;
     }
@@ -97,7 +102,7 @@ public class TileEntityCharger extends ATileEntityFuelPump implements ITileEntit
     public double getChargeAmount() {
         double amount = MAX_BUFFER - internalBuffer;
         //Don't let the charger fill the buffer to charge things if we haven't purchased fuel.
-        if (!isCreative) {
+        if (!isCreative()) {
             double amountPurchasedRemaining = fuelPurchased - fuelDispensedThisPurchase - internalBuffer;
             if (amount > amountPurchasedRemaining) {
                 amount = amountPurchasedRemaining;
@@ -119,7 +124,7 @@ public class TileEntityCharger extends ATileEntityFuelPump implements ITileEntit
             case ("charger_dispensed"):
                 return new ComputedVariable(this, variable, partialTicks -> fuelDispensedThisConnection, false);
             case ("charger_free"):
-                return new ComputedVariable(this, variable, partialTicks -> isCreative ? 1 : 0, false);
+                return new ComputedVariable(this, variable, partialTicks -> isCreative() ? 1 : 0, false);
             case ("charger_purchased"):
                 return new ComputedVariable(this, variable, partialTicks -> fuelPurchased, false);
             case ("charger_vehicle_percentage"):

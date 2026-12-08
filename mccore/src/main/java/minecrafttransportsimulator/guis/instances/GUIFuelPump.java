@@ -1,161 +1,81 @@
 package minecrafttransportsimulator.guis.instances;
 
-import java.util.ArrayList;
-import java.util.List;
-
+import minecrafttransportsimulator.baseclasses.ColorRGB;
 import minecrafttransportsimulator.blocks.tileentities.instances.ATileEntityFuelPump;
-import minecrafttransportsimulator.guis.components.AGUIComponent;
+import minecrafttransportsimulator.guis.components.AGUIBase;
 import minecrafttransportsimulator.guis.components.GUIComponentButton;
 import minecrafttransportsimulator.guis.components.GUIComponentItem;
-import minecrafttransportsimulator.guis.components.GUIComponentTextBox;
+import minecrafttransportsimulator.guis.components.GUIComponentLabel;
 import minecrafttransportsimulator.mcinterface.IWrapperItemStack;
+import minecrafttransportsimulator.mcinterface.IWrapperPlayer;
 import minecrafttransportsimulator.mcinterface.InterfaceManager;
-import minecrafttransportsimulator.packets.instances.PacketInventoryContainerChange;
-import minecrafttransportsimulator.packets.instances.PacketPlayerItemTransfer;
+import minecrafttransportsimulator.packets.instances.PacketEntityInteractGUI;
 import minecrafttransportsimulator.packets.instances.PacketTileEntityFuelPumpPayment;
 
-/**
- * A GUI that is used to set up fuel pumps as a pay-to-use system.  Allows for setting various items
- * for various fluid amounts.  Opened when the pump is clicked by a wrench from an OP player.
- * Will also open when a non-OP clicks the pump to let them select which item to spend on the fuel.
- *
- * @author don_bruce
- */
-public class GUIFuelPump extends AGUIInventory {
-
+/** Screen for choosing an offer at a paid fuel pump. */
+public class GUIFuelPump extends AGUIBase {
     private final ATileEntityFuelPump pump;
-    private final boolean configuring;
-    private final List<GUIComponentTextBox> interactableSlotBoxes = new ArrayList<>();
-    private final List<AGUIComponent> fuelComponents = new ArrayList<>();
-    private final List<AGUIComponent> paymentComponents = new ArrayList<>();
-    private final List<GUIComponentItem> fuelItems = new ArrayList<>();
-    private final List<GUIComponentItem> paymentItems = new ArrayList<>();
+    private final IWrapperPlayer player;
 
-    public GUIFuelPump(ATileEntityFuelPump pump, boolean configuring) {
-        super(null);
+    public GUIFuelPump(ATileEntityFuelPump pump) {
         this.pump = pump;
-        this.configuring = configuring;
+        this.player = InterfaceManager.clientInterface.getClientPlayer();
     }
 
     @Override
     public void setupComponents() {
         super.setupComponents();
-        interactableSlotBoxes.clear();
-        fuelComponents.clear();
-        paymentComponents.clear();
-        fuelItems.clear();
-        paymentItems.clear();
-
-        //Create all currency slots.
-        int xOffset = 8;
-        for (int i = 0; i < pump.fuelItems.getSize(); ++i) {
-            IWrapperItemStack stack = pump.fuelItems.getStack(i);
-            GUIComponentButton itemButton = new GUIComponentButton(this, guiLeft + xOffset, guiTop + 12 + 22 * (i % (pump.fuelItems.getSize() / 2)), true) {
-                @Override
-                public void onClicked(boolean leftSide) {
-                    if (configuring) {
-                        //Remove stack from slot as we don't want this item available.
-                        IWrapperItemStack changedStack = pump.fuelItems.getStack(interactableSlotButtons.indexOf(this));
-                        changedStack.add(-changedStack.getSize());
-                        InterfaceManager.packetInterface.sendToServer(new PacketInventoryContainerChange(pump.fuelItems, interactableSlotButtons.indexOf(this), changedStack));
-                    } else {
-                        //Send off packet to see if we need to remove stack count from player to pay for fuel.
-                        InterfaceManager.packetInterface.sendToServer(new PacketTileEntityFuelPumpPayment(pump, player, interactableSlotButtons.indexOf(this)));
-                    }
-                }
-            };
-            itemButton.visible = !stack.isEmpty() || configuring;
-            addComponent(itemButton);
-            interactableSlotButtons.add(itemButton);
-            fuelComponents.add(itemButton);
-
-            GUIComponentItem itemIcon = new GUIComponentItem(itemButton);
-            itemIcon.stack = stack;
-            addComponent(itemIcon);
-            interactableSlotIcons.add(itemIcon);
-            fuelComponents.add(itemIcon);
-            fuelItems.add(itemIcon);
-
-            GUIComponentTextBox fuelAmount = new GUIComponentTextBox(this, itemButton.constructedX + itemButton.width + 4, itemButton.constructedY, 50, String.valueOf(pump.fuelAmounts.get(i))) {
-                @Override
-                public boolean isTextValid(String newText) {
-                    //Only allow whole numbers.
-                    return newText.matches("\\d+");
-                }
-
-                @Override
-                public void handleTextChange() {
-                    //Set new values on the pump.
-                    InterfaceManager.packetInterface.sendToServer(new PacketTileEntityFuelPumpPayment(pump, player, interactableSlotBoxes.indexOf(this), Integer.parseInt(this.getText())));
-                }
-            };
-            fuelAmount.visible = !stack.isEmpty() || configuring;
-            fuelAmount.enabled = configuring;
-            addComponent(fuelAmount);
-            interactableSlotBoxes.add(fuelAmount);
-            fuelComponents.add(fuelAmount);
-
-            if (i == (pump.fuelItems.getSize() / 2 - 1)) {
-                xOffset += 100;
+        String unit = pump.getAmountUnit();
+        for (int slot = 0; slot < ATileEntityFuelPump.OFFER_SLOTS; ++slot) {
+            IWrapperItemStack stack = pump.fuelItems.getStack(slot);
+            if (stack.isEmpty()) {
+                continue;
             }
-        }
 
-        //Create all payment slots.
-        int buttonOffset = interactableSlotButtons.size();
-        int inventoryRowOffset = (MAX_ITEMS_PER_SCREEN - pump.paymentItems.getSize()) * GUIComponentButton.ITEM_BUTTON_SIZE / 9 / 2;
-        for (byte i = 0; i < pump.paymentItems.getSize(); ++i) {
-            GUIComponentButton itemButton = new GUIComponentButton(this, guiLeft + 8 + GUIComponentButton.ITEM_BUTTON_SIZE * (i % 9), guiTop + 52 + inventoryRowOffset + GUIComponentButton.ITEM_BUTTON_SIZE * (i / 9), true) {
+            final int offer = slot;
+            int x = guiLeft + FuelPumpMenu.offerX(offer) - 1;
+            int y = guiTop + FuelPumpMenu.offerY(offer) - 1;
+            GUIComponentButton button = new GUIComponentButton(this, x, y, true) {
                 @Override
                 public void onClicked(boolean leftSide) {
-                    int index = interactableSlotButtons.indexOf(this) - buttonOffset;
-                    if (!pump.paymentItems.getStack(index).isEmpty()) {
-                        InterfaceManager.packetInterface.sendToServer(new PacketPlayerItemTransfer(pump.paymentItems, player, index, -1, false));
-                    }
+                    InterfaceManager.packetInterface.sendToServer(new PacketTileEntityFuelPumpPayment(pump, player, offer));
                 }
             };
-            addComponent(itemButton);
-            interactableSlotButtons.add(itemButton);
-            paymentComponents.add(itemButton);
+            addComponent(button);
 
-            GUIComponentItem itemIcon = new GUIComponentItem(itemButton);
-            addComponent(itemIcon);
-            interactableSlotIcons.add(itemIcon);
-            paymentComponents.add(itemIcon);
-            paymentItems.add(itemIcon);
+            GUIComponentItem icon = new GUIComponentItem(button);
+            icon.stack = stack;
+            addComponent(icon);
+            String amount = pump.fuelAmounts.get(offer).toString();
+            addComponent(new GUIComponentLabel(x + 24, y + 5, ColorRGB.DARK_GRAY, unit.isEmpty() ? amount : amount + " " + unit));
         }
     }
 
     @Override
-    public void setStates() {
-        super.setStates();
-        //If we are configuring, change item states.
-        if (configuring) {
-            for (int i = 0; i < fuelItems.size(); ++i) {
-                fuelItems.get(i).stack = pump.fuelItems.getStack(i);
-            }
-            for (int i = 0; i < paymentItems.size(); ++i) {
-                paymentItems.get(i).stack = pump.paymentItems.getStack(i);
-            }
-        }
-        paymentComponents.forEach(component -> component.visible = configuring);
+    public int getWidth() {
+        return 194;
     }
 
     @Override
-    protected void handlePlayerItemClick(int slotClicked) {
-        if (configuring) {
-            //player clicked on item during config.  Set stack in next free slot.
-            for (int i = 0; i < pump.fuelItems.getSize(); ++i) {
-                IWrapperItemStack stack = pump.fuelItems.getStack(i);
-                if (stack.isEmpty()) {
-                    InterfaceManager.packetInterface.sendToServer(new PacketInventoryContainerChange(pump.fuelItems, i, playerInventory.getStack(slotClicked)));
-                    return;
-                }
-            }
-        }
+    public int getHeight() {
+        return 76;
+    }
+
+    @Override
+    protected String getTexture() {
+        return pump.getPumpGUITexture();
     }
 
     @Override
     protected boolean canStayOpen() {
         return super.canStayOpen() && pump.isValid;
+    }
+
+    @Override
+    public void close() {
+        if (activeInputGUI == this && pump.isValid) {
+            InterfaceManager.packetInterface.sendToServer(new PacketEntityInteractGUI(pump, player, false));
+        }
+        super.close();
     }
 }

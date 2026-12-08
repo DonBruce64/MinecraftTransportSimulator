@@ -19,8 +19,8 @@ public class ItemPartPropeller extends AItemPart {
     }
 
     @Override
-    public boolean isPartValidForPackDef(JSONPartDefinition placementDefinition, JSONSubDefinition subDefinition, boolean checkMinMax) {
-        return super.isPartValidForPackDef(placementDefinition, subDefinition, checkMinMax) && (!checkMinMax || (placementDefinition.minValue <= definition.propeller.diameter && placementDefinition.maxValue >= definition.propeller.diameter));
+    public PartSlotFit getPartSlotFit(JSONPartDefinition placementDefinition) {
+        return compareSlotValue(placementDefinition, definition.propeller.diameter);
     }
 
     @Override
