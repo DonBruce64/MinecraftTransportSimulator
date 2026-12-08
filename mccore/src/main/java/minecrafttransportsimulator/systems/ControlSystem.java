@@ -21,6 +21,7 @@ import minecrafttransportsimulator.guis.instances.GUIPanel;
 import minecrafttransportsimulator.guis.instances.GUIRadio;
 import minecrafttransportsimulator.items.components.AItemBase;
 import minecrafttransportsimulator.items.components.AItemPart;
+import minecrafttransportsimulator.items.components.AItemPart.PartSlotFit;
 import minecrafttransportsimulator.items.instances.ItemVehicle;
 import minecrafttransportsimulator.jsondefs.JSONConfigClient.ConfigJoystick;
 import minecrafttransportsimulator.jsondefs.JSONConfigClient.ConfigKeyboard;
@@ -451,6 +452,13 @@ public final class ControlSystem {
                 boolean timedActionStarted = rightClickDown && startPartInstallation(player, interactResult)
                         || leftClickDown && (startVehiclePacking(player, interactResult) || startPartRemoval(player, interactResult));
                 if (!timedActionStarted) {
+                    if (interactResult.entity instanceof AEntityF_Multipart && getVehicleForMultipart((AEntityF_Multipart<?>) interactResult.entity) != null) {
+                        if (rightClickDown && isUsingBucket(player)) {
+                            InterfaceManager.clientInterface.displayOverlayMessage(LanguageSystem.INTERACT_VEHICLE_BUCKET_HINT.getCurrentValue());
+                        } else if (leftClickDown && player.isSneaking() && !isHoldingPartRemovalTool(player)) {
+                            InterfaceManager.clientInterface.displayOverlayMessage(LanguageSystem.INTERACT_VEHICLE_WRENCH_HINT.getCurrentValue());
+                        }
+                    }
                     InterfaceManager.packetInterface.sendToServer(new PacketEntityInteract(interactResult.entity, player, interactResult.box, leftClickDown, rightClickDown));
                 }
             }
@@ -459,6 +467,11 @@ public final class ControlSystem {
             InterfaceManager.packetInterface.sendToServer(new PacketEntityInteract(interactResult.entity, player, interactResult.box, false, false));
             interactResult = null;
         }
+    }
+
+    private static boolean isUsingBucket(IWrapperPlayer player) {
+        IWrapperItemStack heldStack = player.getHeldStack();
+        return heldStack.isEmpty() ? player.getOffhandStack().isBucket() : heldStack.isBucket();
     }
 
     private static boolean startPartInstallation(IWrapperPlayer player, EntityInteractResult target) {
@@ -474,18 +487,27 @@ public final class ControlSystem {
         }
 
         AItemPart heldPart = (AItemPart) heldItem;
+        JSONPartDefinition slotDefinition = multipart.partSlotBoxes.get(target.box);
+        if (slotDefinition == null || isPartActionVehicleLocked(multipart) || !multipart.isVariableListTrue(slotDefinition.interactableVariables)) {
+            return false;
+        }
+
+        if (!slotDefinition.bypassSlotMinMax) {
+            PartSlotFit fit = heldPart.getPartSlotFit(slotDefinition);
+            if ((fit == PartSlotFit.TOO_SMALL || fit == PartSlotFit.TOO_BIG) && heldPart.isPartValidForPackDef(slotDefinition, multipart.subDefinition, false)) {
+                InterfaceManager.clientInterface.displayOverlayMessage((fit == PartSlotFit.TOO_SMALL
+                    ? LanguageSystem.INTERACT_PART_INSTALL_TOO_SMALL : LanguageSystem.INTERACT_PART_INSTALL_TOO_BIG).getCurrentValue());
+                return false;
+            }
+        }
+
         int installTime = heldPart.definition.generic.installTime;
-        if (installTime <= 0 || isPartActionVehicleLocked(multipart)) {
+        if (installTime <= 0 || !heldPart.isPartValidForPackDef(slotDefinition, multipart.subDefinition, !slotDefinition.bypassSlotMinMax)) {
             return false;
         }
 
-        int slotIndex = getPartInstallationSlotIndex(multipart, target.box.localCenter);
+        int slotIndex = multipart.definition.parts.indexOf(slotDefinition);
         if (slotIndex < 0 || multipart.partsInSlots.get(slotIndex) != null) {
-            return false;
-        }
-
-        JSONPartDefinition slotDefinition = multipart.definition.parts.get(slotIndex);
-        if (!multipart.isVariableListTrue(slotDefinition.interactableVariables) || !heldPart.isPartValidForPackDef(slotDefinition, multipart.subDefinition, !slotDefinition.bypassSlotMinMax)) {
             return false;
         }
 

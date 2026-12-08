@@ -84,11 +84,14 @@ public abstract class AGUIBase {
      */
     public void setupComponents() {
         components.clear();
+        addComponent(this.background = createBackground());
+    }
+
+    protected GUIComponentCutout createBackground() {
         if (renderBackgroundFullTexture()) {
-            addComponent(this.background = new GUIComponentCutout(this, guiLeft, guiTop, getWidth(), getHeight()));
-        } else {
-            addComponent(this.background = new GUIComponentCutout(this, guiLeft, guiTop, getWidth(), getHeight(), 0, 0, getWidth(), getHeight()));
+            return new GUIComponentCutout(this, guiLeft, guiTop, getWidth(), getHeight());
         }
+        return new GUIComponentCutout(this, guiLeft, guiTop, getWidth(), getHeight(), 0, 0);
     }
 
     /**

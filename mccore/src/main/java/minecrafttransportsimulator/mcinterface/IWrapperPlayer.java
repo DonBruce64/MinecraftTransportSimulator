@@ -1,5 +1,7 @@
 package minecrafttransportsimulator.mcinterface;
 
+import java.util.UUID;
+
 import minecrafttransportsimulator.items.components.AItemBase;
 import minecrafttransportsimulator.jsondefs.JSONItem.ItemComponentType;
 import minecrafttransportsimulator.entities.instances.EntityInventoryContainer;
@@ -72,6 +74,8 @@ public interface IWrapperPlayer extends IWrapperEntity {
      */
     IWrapperItemStack getHeldStack();
 
+    IWrapperItemStack getOffhandStack();
+
     /**
      * Sets the held stack.  Overwrites what was in the hand before this.
      */
@@ -118,5 +122,10 @@ public interface IWrapperPlayer extends IWrapperEntity {
      *                      attached to world objects.  Passing the stack prevents a later hotbar
      *                      selection change from saving into an unrelated item.
      */
-    void openInventoryGUI(EntityInventoryContainer inventory, String texture, IWrapperItemStack inventoryItem);
+    default void openInventoryGUI(EntityInventoryContainer inventory, String texture, IWrapperItemStack inventoryItem) {
+        openInventoryGUI(inventory, texture, inventoryItem, null);
+    }
+
+    /** Opens the same native menu with the pump's price controls above its payment inventory. */
+    void openInventoryGUI(EntityInventoryContainer inventory, String texture, IWrapperItemStack inventoryItem, UUID fuelPumpID);
 }

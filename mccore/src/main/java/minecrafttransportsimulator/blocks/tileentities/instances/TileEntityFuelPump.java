@@ -28,7 +28,7 @@ public class TileEntityFuelPump extends ATileEntityFuelPump implements ITileEnti
             @Override
             public double fill(String fluid, String fluidMod, double maxAmount, boolean doFill) {
                 //Block filling of the tank if we haven't purchased anything.
-                if (!isCreative && !world.isClient()) {
+                if (!isCreative() && !world.isClient()) {
                     double amountPurchasedRemaining = fuelPurchased - fuelDispensedThisPurchase - getFluidLevel();
                     if (maxAmount > amountPurchasedRemaining) {
                         maxAmount = amountPurchasedRemaining;
@@ -137,7 +137,7 @@ public class TileEntityFuelPump extends ATileEntityFuelPump implements ITileEnti
             case ("fuelpump_dispensed"):
                 return new ComputedVariable(this, variable, partialTicks -> fuelDispensedThisConnection, false);
             case ("fuelpump_free"):
-                return new ComputedVariable(this, variable, partialTicks -> isCreative ? 1 : 0, false);
+                return new ComputedVariable(this, variable, partialTicks -> isCreative() ? 1 : 0, false);
             case ("fuelpump_purchased"):
                 return new ComputedVariable(this, variable, partialTicks -> fuelPurchased, false);
             case ("fuelpump_stored"):

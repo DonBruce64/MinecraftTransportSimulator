@@ -1,10 +1,15 @@
 package mcinterface1182;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import org.lwjgl.glfw.GLFW;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import minecrafttransportsimulator.blocks.tileentities.instances.ATileEntityFuelPump;
+import minecrafttransportsimulator.guis.instances.FuelPumpMenu;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.TextComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 
@@ -31,8 +36,42 @@ public class BuilderInventoryContainerScreen extends AbstractContainerScreen<Bui
     }
 
     @Override
+    protected void init() {
+        super.init();
+        FuelPumpMenu pump = menu.getFuelPump();
+        if (pump != null) {
+            for (int offer = 0; offer < ATileEntityFuelPump.OFFER_SLOTS; ++offer) {
+                final int slot = offer;
+                EditBox field = new EditBox(font, leftPos + FuelPumpMenu.amountX(offer), topPos + FuelPumpMenu.offerY(offer),
+                    FuelPumpMenu.AMOUNT_WIDTH, 16, new TextComponent("Fuel amount"));
+                field.setMaxLength(10);
+                field.setFilter(FuelPumpMenu::isValidAmount);
+                field.setValue(pump.getAmount(offer));
+                field.setResponder(text -> pump.editAmount(slot, text));
+                addRenderableWidget(field);
+            }
+        }
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (getFocused() instanceof EditBox && ((EditBox) getFocused()).canConsumeInput() && keyCode != GLFW.GLFW_KEY_ESCAPE && keyCode != GLFW.GLFW_KEY_TAB) {
+            getFocused().keyPressed(keyCode, scanCode, modifiers);
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
     public void render(PoseStack poseStack, int mouseX, int mouseY, float partialTick) {
         super.render(poseStack, mouseX, mouseY, partialTick);
+        if (menu.getFuelPump() != null) {
+            for (int offer = 0; offer < ATileEntityFuelPump.OFFER_SLOTS; ++offer) {
+                font.draw(poseStack, menu.getFuelPump().getAmountUnit(), leftPos + FuelPumpMenu.amountX(offer) + FuelPumpMenu.AMOUNT_WIDTH + 3,
+                    topPos + FuelPumpMenu.offerY(offer) + 4, 0x404040);
+            }
+            font.draw(poseStack, "Payments", leftPos + 8, topPos + FuelPumpMenu.PAYMENT_Y - 10, 0x404040);
+        }
         renderTooltip(poseStack, mouseX, mouseY);
     }
 
@@ -49,6 +88,14 @@ public class BuilderInventoryContainerScreen extends AbstractContainerScreen<Bui
             blit(poseStack, x, y, 194, 0, 18, 18, 256, 256);
         }
 
+        if (menu.getFuelPump() != null) {
+            for (int offer = 0; offer < ATileEntityFuelPump.OFFER_SLOTS; ++offer) {
+                int x = leftPos + FuelPumpMenu.offerX(offer) - 1;
+                int y = topPos + FuelPumpMenu.offerY(offer) - 1;
+                blit(poseStack, x, y, 194, 0, 18, 18, 256, 256);
+            }
+        }
+
         if (menu.getMaxRowOffset() > 0) {
             blit(poseStack, leftPos + 174, topPos + 11, 220, 0, 12, 7, 256, 256);
             blit(poseStack, leftPos + 174, topPos + 112, 232, 0, 12, 7, 256, 256);
@@ -60,6 +107,10 @@ public class BuilderInventoryContainerScreen extends AbstractContainerScreen<Bui
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (getFocused() instanceof EditBox && !getFocused().isMouseOver(mouseX, mouseY)) {
+            ((EditBox) getFocused()).setFocus(false);
+            setFocused(null);
+        }
         if (button == 0 && menu.getMaxRowOffset() > 0) {
             if (isInside(mouseX, mouseY, SCROLLBAR_X, 11, SCROLLBAR_WIDTH, 7)) {
                 changeRow(menu.getRowOffset() - 1);

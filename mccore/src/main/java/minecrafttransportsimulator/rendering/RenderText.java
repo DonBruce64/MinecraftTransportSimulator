@@ -580,7 +580,8 @@ public class RenderText {
                     } else {
                         currentOffset = 0;
                         currentLineOffset -= DEFAULT_PIXELS_PER_CHAR + LINE_SPACING;
-                        indexAtLastNewline = i;
+                        //Retry this character on the new line when there is no space to break at.
+                        indexAtLastNewline = --i;
                     }
                 } else if (textChar == ' ') {
                     //Just increment the offset, spaces don't render.

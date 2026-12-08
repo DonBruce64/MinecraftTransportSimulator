@@ -118,6 +118,13 @@ public interface IWrapperItemStack {
      */
     boolean interactWith(EntityFluidTank tank, IWrapperPlayer player);
 
+    /** Includes buckets from other mods that register their own item class. */
+    boolean isBucket();
+
+    static boolean hasBucketItemName(String path) {
+        return path.equals("bucket") || path.endsWith("_bucket") || path.startsWith("bucket_");
+    }
+
     /**
      * Returns the data from the stack.
      * If there is no data, then null is returned.

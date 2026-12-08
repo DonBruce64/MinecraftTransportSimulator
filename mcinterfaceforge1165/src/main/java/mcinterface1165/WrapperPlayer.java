@@ -2,6 +2,7 @@ package mcinterface1165;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
 
 import minecrafttransportsimulator.baseclasses.Point3D;
 import minecrafttransportsimulator.items.components.AItemBase;
@@ -146,6 +147,11 @@ public class WrapperPlayer extends WrapperEntity implements IWrapperPlayer {
     }
 
     @Override
+    public IWrapperItemStack getOffhandStack() {
+        return new WrapperItemStack(player.getOffhandItem());
+    }
+
+    @Override
     public void setHeldStack(IWrapperItemStack stack) {
         player.inventory.setItem(getHotbarIndex(), ((WrapperItemStack) stack).stack);
     }
@@ -183,15 +189,18 @@ public class WrapperPlayer extends WrapperEntity implements IWrapperPlayer {
     }
 
     @Override
-    public void openInventoryGUI(EntityInventoryContainer inventory, String texture, IWrapperItemStack inventoryItem) {
+    public void openInventoryGUI(EntityInventoryContainer inventory, String texture, IWrapperItemStack inventoryItem, UUID fuelPumpID) {
         int heldPlayerSlot = inventoryItem != null ? getHotbarIndex() : -1;
         NetworkHooks.openGui((ServerPlayerEntity) player, new SimpleNamedContainerProvider((containerID, playerInventory, player) ->
-            new BuilderInventoryContainerMenu(containerID, playerInventory, inventory, texture, inventoryItem, heldPlayerSlot), new StringTextComponent("")), data -> {
+            new BuilderInventoryContainerMenu(containerID, playerInventory, inventory, texture, inventoryItem, heldPlayerSlot, fuelPumpID), new StringTextComponent("")), data -> {
                 data.writeUUID(inventory.uniqueUUID);
                 data.writeInt(inventory.getSize());
                 data.writeInt(inventory.getStackSize());
                 data.writeUtf(texture == null ? "" : texture);
                 data.writeInt(heldPlayerSlot);
+                if (fuelPumpID != null) {
+                    data.writeUUID(fuelPumpID);
+                }
             });
     }
 

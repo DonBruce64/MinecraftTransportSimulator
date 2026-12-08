@@ -8,6 +8,10 @@ import minecrafttransportsimulator.mcinterface.IWrapperNBT;
 import minecrafttransportsimulator.mcinterface.IWrapperPlayer;
 import net.minecraft.init.Items;
 import net.minecraft.item.Item;
+import net.minecraft.item.ItemBucket;
+import net.minecraft.item.ItemBucketMilk;
+import net.minecraftforge.fluids.UniversalBucket;
+import net.minecraft.util.ResourceLocation;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.crafting.FurnaceRecipes;
 import net.minecraft.tileentity.TileEntityFurnace;
@@ -115,6 +119,16 @@ public class WrapperItemStack implements IWrapperItemStack {
     @Override
     public IWrapperItemStack split(int qty) {
         return new WrapperItemStack(stack.splitStack(qty));
+    }
+
+    @Override
+    public boolean isBucket() {
+        if (stack.getItem() instanceof ItemBucket || stack.getItem() instanceof ItemBucketMilk
+                || stack.getItem() instanceof UniversalBucket) {
+            return true;
+        }
+        ResourceLocation id = stack.getItem().getRegistryName();
+        return id != null && IWrapperItemStack.hasBucketItemName(id.getPath());
     }
 
     @Override

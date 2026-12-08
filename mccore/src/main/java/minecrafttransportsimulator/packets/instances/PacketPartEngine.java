@@ -111,6 +111,11 @@ public class PacketPartEngine extends APacketEntity<PartEngine> {
             case DROWN:
                 engine.stallEngine(packetType);
                 break;
+            case EXPLODED:
+                if (world.isClient()) {
+                    engine.removeExplodedEngine();
+                }
+                return false;
             case DAMAGE: {
                 engine.hoursVar.adjustBy(hours, false);
                 break;
@@ -142,6 +147,7 @@ public class PacketPartEngine extends APacketEntity<PartEngine> {
         TOO_SLOW,
         DROWN,
         DAMAGE,
-        LINK
+        LINK,
+        EXPLODED
     }
 }

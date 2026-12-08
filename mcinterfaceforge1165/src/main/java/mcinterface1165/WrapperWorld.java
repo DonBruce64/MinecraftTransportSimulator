@@ -12,6 +12,8 @@ import java.util.Set;
 import java.util.UUID;
 
 import mcinterface1165.mixin.common.ConcretePowderBlockMixin;
+import com.mojang.authlib.GameProfile;
+
 import minecrafttransportsimulator.baseclasses.BlockHitResult;
 import minecrafttransportsimulator.baseclasses.BoundingBox;
 import minecrafttransportsimulator.baseclasses.ColorRGB;
@@ -71,6 +73,8 @@ import net.minecraft.nbt.CompressedStreamTools;
 import net.minecraft.state.properties.SlabType;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.entity.player.ServerPlayerEntity;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.ActionResultType;
 import net.minecraft.util.Direction;
 import net.minecraft.util.Hand;
@@ -262,6 +266,20 @@ public class WrapperWorld extends AWrapperWorld {
             }
         }
         return null;
+    }
+
+    @Override
+    public String getKnownPlayerName(UUID playerID) {
+        MinecraftServer server = world.getServer();
+        if (server == null) {
+            return "";
+        }
+        ServerPlayerEntity player = server.getPlayerList().getPlayer(playerID);
+        if (player != null) {
+            return player.getGameProfile().getName();
+        }
+        GameProfile profile = server.getProfileCache().get(playerID);
+        return profile != null ? profile.getName() : "";
     }
 
     @Override

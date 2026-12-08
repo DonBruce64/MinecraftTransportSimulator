@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import com.mojang.authlib.GameProfile;
 import com.google.common.collect.Streams;
 
 import mcinterface1201.mixin.common.BiomeMixin;
@@ -54,6 +55,8 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.TagKey;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
@@ -250,6 +253,19 @@ public class WrapperWorld extends AWrapperWorld {
             }
         }
         return null;
+    }
+
+    @Override
+    public String getKnownPlayerName(UUID playerID) {
+        MinecraftServer server = world.getServer();
+        if (server == null) {
+            return "";
+        }
+        ServerPlayer player = server.getPlayerList().getPlayer(playerID);
+        if (player != null) {
+            return player.getGameProfile().getName();
+        }
+        return server.getProfileCache().get(playerID).map(GameProfile::getName).orElse("");
     }
 
     @Override

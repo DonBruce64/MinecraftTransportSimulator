@@ -5,6 +5,8 @@ import java.io.IOException;
 import com.google.common.collect.BiMap;
 import com.google.common.collect.HashBiMap;
 
+import java.util.UUID;
+
 import io.netty.buffer.ByteBuf;
 import minecrafttransportsimulator.entities.instances.EntityInventoryContainer;
 import minecrafttransportsimulator.mcinterface.AWrapperWorld;
@@ -53,19 +55,19 @@ class InterfacePacket implements IInterfacePacket {
      * packet only supplies the client-side construction data and the server-selected window ID;
      * all subsequent clicks and slot synchronization use Minecraft's normal container packets.
      */
-    public static void openInventoryGUI(EntityPlayerMP player, EntityInventoryContainer inventory, String texture, IWrapperItemStack inventoryItem, int heldPlayerSlot) {
+    public static void openInventoryGUI(EntityPlayerMP player, EntityInventoryContainer inventory, String texture, IWrapperItemStack inventoryItem, int heldPlayerSlot, UUID fuelPumpID) {
         if (player.openContainer != player.inventoryContainer) {
             player.closeScreen();
         }
         player.getNextWindowId();
 
-        BuilderInventoryContainerMenu menu = new BuilderInventoryContainerMenu(player.inventory, inventory, texture, inventoryItem, heldPlayerSlot);
+        BuilderInventoryContainerMenu menu = new BuilderInventoryContainerMenu(player.inventory, inventory, texture, inventoryItem, heldPlayerSlot, fuelPumpID);
         menu.windowId = player.currentWindowId;
         player.openContainer = menu;
 
         WrapperNBT inventoryData = new WrapperNBT();
         inventory.save(inventoryData);
-        network.sendTo(new InventoryOpenPacket(menu.windowId, inventoryData.tag, inventory.getSize(), inventory.getStackSize(), menu.getTexture(), heldPlayerSlot), player);
+        network.sendTo(new InventoryOpenPacket(menu.windowId, inventoryData.tag, inventory.getSize(), inventory.getStackSize(), menu.getTexture(), heldPlayerSlot, fuelPumpID), player);
         menu.addListener(player);
         MinecraftForge.EVENT_BUS.post(new PlayerContainerEvent.Open(player, menu));
     }
@@ -203,17 +205,19 @@ class InterfacePacket implements IInterfacePacket {
         private int stackSize;
         private String texture;
         private int heldPlayerSlot;
+        private UUID fuelPumpID;
 
         public InventoryOpenPacket() {
         }
 
-        private InventoryOpenPacket(int windowID, NBTTagCompound inventoryData, int inventorySize, int stackSize, String texture, int heldPlayerSlot) {
+        private InventoryOpenPacket(int windowID, NBTTagCompound inventoryData, int inventorySize, int stackSize, String texture, int heldPlayerSlot, UUID fuelPumpID) {
             this.windowID = windowID;
             this.inventoryData = inventoryData;
             this.inventorySize = inventorySize;
             this.stackSize = stackSize;
             this.texture = texture;
             this.heldPlayerSlot = heldPlayerSlot;
+            this.fuelPumpID = fuelPumpID;
         }
 
         @Override
@@ -229,6 +233,7 @@ class InterfacePacket implements IInterfacePacket {
             stackSize = packetBuffer.readInt();
             texture = packetBuffer.readString(32767);
             heldPlayerSlot = packetBuffer.readInt();
+            fuelPumpID = packetBuffer.isReadable() ? packetBuffer.readUniqueId() : null;
         }
 
         @Override
@@ -240,6 +245,9 @@ class InterfacePacket implements IInterfacePacket {
             packetBuffer.writeInt(stackSize);
             packetBuffer.writeString(texture);
             packetBuffer.writeInt(heldPlayerSlot);
+            if (fuelPumpID != null) {
+                packetBuffer.writeUniqueId(fuelPumpID);
+            }
         }
     }
 
@@ -249,7 +257,7 @@ class InterfacePacket implements IInterfacePacket {
             FMLCommonHandler.instance().getWorldThread(ctx.netHandler).addScheduledTask(() ->
                 ((InterfaceClient) InterfaceManager.clientInterface).openInventoryGUI(
                     new WrapperNBT(message.inventoryData), message.inventorySize, message.stackSize,
-                    message.texture, message.heldPlayerSlot, message.windowID));
+                    message.texture, message.heldPlayerSlot, message.windowID, message.fuelPumpID));
             return null;
         }
     }

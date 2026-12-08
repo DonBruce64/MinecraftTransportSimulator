@@ -23,6 +23,8 @@ import minecrafttransportsimulator.packets.instances.PacketTileEntityFuelPumpDis
 import minecrafttransportsimulator.systems.LanguageSystem;
 
 public abstract class ATileEntityFuelPump extends TileEntityDecor {
+    public static final int OFFER_SLOTS = 6;
+    public static final String DEFAULT_GUI_TEXTURE = "mts:textures/guis/fuelpump.png";
     protected EntityVehicleF_Physics connectedVehicle;
     protected IWrapperPlayer playerUsing;
     public final EntityInventoryContainer fuelItems;
@@ -31,14 +33,14 @@ public abstract class ATileEntityFuelPump extends TileEntityDecor {
     public int fuelPurchased;
     public double fuelDispensedThisPurchase;
     public double fuelDispensedThisConnection;
-    public boolean isCreative;
     public final UUID placingPlayerID;
+    private String placingPlayerName;
 
     public ATileEntityFuelPump(AWrapperWorld world, Point3D position, IWrapperPlayer placingPlayer, ItemDecor item, IWrapperNBT data) {
         super(world, position, placingPlayer, item, data);
         if (data != null) {
-            this.fuelItems = new EntityInventoryContainer(world, data.getData("inventory"), 6);
-            this.paymentItems = new EntityInventoryContainer(world, data.getData("inventory2"), 18);
+            this.fuelItems = new PumpInventory(world, data.getData("inventory"), OFFER_SLOTS);
+            this.paymentItems = new PumpInventory(world, data.getData("inventory2"), 18);
             world.addEntity(fuelItems);
             world.addEntity(paymentItems);
             for (int i = 0; i < fuelItems.getSize(); ++i) {
@@ -47,29 +49,23 @@ public abstract class ATileEntityFuelPump extends TileEntityDecor {
             this.fuelPurchased = data.getInteger("fuelPurchased");
             this.fuelDispensedThisPurchase = data.getDouble("fuelDispensedThisPurchase");
             this.placingPlayerID = placingPlayer != null ? placingPlayer.getID() : data.getUUID("placingPlayerID");
+            this.placingPlayerName = placingPlayer != null ? placingPlayer.getName() : data.getString("placingPlayerName");
         } else {
-            this.fuelItems = new EntityInventoryContainer(world, null, 6);
-            this.paymentItems = new EntityInventoryContainer(world, null, 18);
+            this.fuelItems = new PumpInventory(world, null, OFFER_SLOTS);
+            this.paymentItems = new PumpInventory(world, null, 18);
             world.addEntity(fuelItems);
             world.addEntity(paymentItems);
             for (int i = 0; i < fuelItems.getSize(); ++i) {
                 this.fuelAmounts.add(0);
             }
             this.placingPlayerID = placingPlayer != null ? placingPlayer.getID() : null;
+            this.placingPlayerName = placingPlayer != null ? placingPlayer.getName() : "";
         }
     }
 
     @Override
     public void update() {
         super.update();
-        //Update creative status.
-        isCreative = true;
-        for (int i = 0; i < fuelItems.getSize(); ++i) {
-            if (!fuelItems.getStack(i).isEmpty()) {
-                isCreative = false;
-            }
-        }
-
         //Do fuel checks.  Fuel checks only occur on servers.  Clients get packets for state changes.
         if (connectedVehicle != null && !world.isClient()) {
             //Don't fuel vehicles that don't exist.
@@ -104,7 +100,7 @@ public abstract class ATileEntityFuelPump extends TileEntityDecor {
             InterfaceManager.packetInterface.sendToAllClients(new PacketTileEntityFuelPumpDispense(this, amountToDispenseThisTick));
 
             //If we are done dispensing, disconnect the vehicle.
-            if (!isCreative && fuelDispensedThisPurchase == fuelPurchased) {
+            if (!isCreative() && fuelDispensedThisPurchase == fuelPurchased) {
                 playerUsing.sendPacket(new PacketPlayerChatMessage(playerUsing, LanguageSystem.INTERACT_FUELPUMP_COMPLETE));
                 setConnection(null);
                 return;
@@ -115,15 +111,15 @@ public abstract class ATileEntityFuelPump extends TileEntityDecor {
     @Override
     public boolean interact(IWrapperPlayer player) {
         //Check if the item is a wrench, and the player can configure this pump.
-        if (player.isHoldingItemType(ItemComponentType.WRENCH) && (player.getID().equals(placingPlayerID) || player.isOP())) {
-            player.sendPacket(new PacketEntityGUIRequest(this, player, PacketEntityGUIRequest.EntityGUIType.FUEL_PUMP_CONFIG));
+        if (player.isHoldingItemType(ItemComponentType.WRENCH) && canConfigure(player)) {
+            player.openInventoryGUI(paymentItems, getPumpGUITexture(), null, uniqueUUID);
             playersInteracting.add(player);
             InterfaceManager.packetInterface.sendToAllClients(new PacketEntityInteractGUI(this, player, true));
             return true;
         }
 
         //If we are ready for a purchase, bring up the GUI so the player can buy some.
-        if (!isCreative && !hasFuel()) {
+        if (!isCreative() && !hasFuel()) {
             boolean haveEmptySlot = false;
             for (int i = 0; i < paymentItems.getSize(); ++i) {
                 if (paymentItems.getStack(i).isEmpty()) {
@@ -219,6 +215,53 @@ public abstract class ATileEntityFuelPump extends TileEntityDecor {
         }
     }
 
+    public boolean isCreative() {
+        return fuelItems.cachedStackCount == 0;
+    }
+
+    public boolean canConfigure(IWrapperPlayer player) {
+        return player.getID().equals(placingPlayerID) || player.isOP();
+    }
+
+    /** Refreshes the saved owner name from the server's player list or profile cache when the buyer menu opens. */
+    public String getOwnerName() {
+        if (placingPlayerID != null && !world.isClient()) {
+            String name = world.getKnownPlayerName(placingPlayerID);
+            if (!name.isEmpty() && !name.equals(placingPlayerName)) {
+                placingPlayerName = name;
+                hasChanged = true;
+            }
+        }
+        return placingPlayerName;
+    }
+
+    public String getAmountUnit() {
+        return "mB";
+    }
+
+    public String getPumpGUITexture() {
+        String texture = subDefinition.inventoryTexture;
+        return texture == null || texture.isEmpty() ? DEFAULT_GUI_TEXTURE : texture;
+    }
+
+    @Override
+    public void remove() {
+        super.remove();
+        fuelItems.remove();
+        paymentItems.remove();
+    }
+
+    private static class PumpInventory extends EntityInventoryContainer {
+        private PumpInventory(AWrapperWorld world, IWrapperNBT data, int size) {
+            super(world, data, size);
+        }
+
+        @Override
+        public boolean acceptsLegacyMenuChanges() {
+            return false;
+        }
+    }
+
     protected abstract boolean hasFuel();
 
     protected abstract FuelTankResult checkPump(EntityVehicleF_Physics vehicle);
@@ -235,6 +278,9 @@ public abstract class ATileEntityFuelPump extends TileEntityDecor {
         data.setDouble("fuelDispensedThisPurchase", fuelDispensedThisPurchase);
         if (placingPlayerID != null) {
             data.setUUID("placingPlayerID", placingPlayerID);
+            if (!placingPlayerName.isEmpty()) {
+                data.setString("placingPlayerName", placingPlayerName);
+            }
         }
         return data;
     }

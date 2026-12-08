@@ -34,8 +34,8 @@ public class ItemPartInteractable extends AItemPart implements IItemEntityIntera
     }
 
     @Override
-    public boolean isPartValidForPackDef(JSONPartDefinition placementDefinition, JSONSubDefinition subDefinition, boolean checkMinMax) {
-        return super.isPartValidForPackDef(placementDefinition, subDefinition, checkMinMax) && (!checkMinMax || (placementDefinition.minValue <= definition.interactable.inventoryUnits && placementDefinition.maxValue >= definition.interactable.inventoryUnits));
+    public PartSlotFit getPartSlotFit(JSONPartDefinition placementDefinition) {
+        return compareSlotValue(placementDefinition, definition.interactable.inventoryUnits);
     }
 
     @Override

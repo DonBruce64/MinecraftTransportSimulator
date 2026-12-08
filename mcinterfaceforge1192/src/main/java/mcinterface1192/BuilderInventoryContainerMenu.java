@@ -3,7 +3,9 @@ package mcinterface1192;
 import java.util.UUID;
 
 import minecrafttransportsimulator.entities.components.AEntityA_Base;
+import minecrafttransportsimulator.blocks.tileentities.instances.ATileEntityFuelPump;
 import minecrafttransportsimulator.entities.instances.EntityInventoryContainer;
+import minecrafttransportsimulator.guis.instances.FuelPumpMenu;
 import minecrafttransportsimulator.items.components.AItemBase;
 import minecrafttransportsimulator.items.instances.ItemDecor;
 import minecrafttransportsimulator.items.instances.ItemPartInteractable;
@@ -17,6 +19,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.registries.RegistryObject;
@@ -41,22 +44,26 @@ public class BuilderInventoryContainerMenu extends AbstractContainerMenu {
     private final int heldPlayerSlot;
     private final int visibleSlots;
     private final int inventoryYOffset;
+    private final FuelPumpMenu fuelPump;
+    private final int playerSlotStart;
     private final String texture;
     private int rowOffset;
 
     /** Client-side factory invoked with the extra data written by {@link WrapperPlayer}. */
     public BuilderInventoryContainerMenu(int containerID, Inventory playerInventory, FriendlyByteBuf data) {
-        this(containerID, playerInventory, getClientInventory(playerInventory, data.readUUID(), data.readInt(), data.readInt()), data.readUtf(), null, data.readInt());
+        this(containerID, playerInventory, getClientInventory(playerInventory, data.readUUID(), data.readInt(), data.readInt()), data.readUtf(), null, data.readInt(), data.isReadable() ? data.readUUID() : null);
     }
 
-    public BuilderInventoryContainerMenu(int containerID, Inventory playerInventory, EntityInventoryContainer inventory, String texture, IWrapperItemStack inventoryItem, int heldPlayerSlot) {
+    public BuilderInventoryContainerMenu(int containerID, Inventory playerInventory, EntityInventoryContainer inventory, String texture, IWrapperItemStack inventoryItem, int heldPlayerSlot, UUID fuelPumpID) {
         super(TYPE.get(), containerID);
         this.inventory = inventory;
         this.playerInventory = playerInventory;
         this.inventoryItem = inventoryItem;
         this.heldPlayerSlot = heldPlayerSlot;
         this.visibleSlots = Math.min(inventory.getSize(), MAX_VISIBLE_SLOTS);
-        this.inventoryYOffset = (MAX_VISIBLE_SLOTS - visibleSlots) * 18 / COLUMNS / 2;
+        this.fuelPump = fuelPumpID != null ? new FuelPumpMenu(inventory.world, fuelPumpID) : null;
+        this.playerSlotStart = visibleSlots + (fuelPump != null ? ATileEntityFuelPump.OFFER_SLOTS : 0);
+        this.inventoryYOffset = fuelPump != null ? FuelPumpMenu.PAYMENT_Y - 12 : (MAX_VISIBLE_SLOTS - visibleSlots) * 18 / COLUMNS / 2;
         this.texture = texture == null || texture.isEmpty() ? "mts:textures/guis/inventory.png" : texture;
         this.pagedInventory = new PagedContainer();
 
@@ -66,6 +73,13 @@ public class BuilderInventoryContainerMenu extends AbstractContainerMenu {
         }
 
         //Player main inventory, then hotbar.  Coordinates match the existing IV inventory atlas.
+        if (fuelPump != null) {
+            Container offerInventory = new SimpleContainer(ATileEntityFuelPump.OFFER_SLOTS);
+            for (int offer = 0; offer < ATileEntityFuelPump.OFFER_SLOTS; ++offer) {
+                addSlot(new OfferSlot(offerInventory, offer));
+            }
+        }
+
         for (int row = 0; row < 3; ++row) {
             for (int column = 0; column < COLUMNS; ++column) {
                 int playerSlot = column + row * COLUMNS + COLUMNS;
@@ -90,6 +104,10 @@ public class BuilderInventoryContainerMenu extends AbstractContainerMenu {
 
     public String getTexture() {
         return texture;
+    }
+
+    public FuelPumpMenu getFuelPump() {
+        return fuelPump;
     }
 
     public int getVisibleSlots() {
@@ -137,7 +155,14 @@ public class BuilderInventoryContainerMenu extends AbstractContainerMenu {
         ItemStack slotStack = slot.getItem();
         ItemStack originalStack = slotStack.copy();
         if (menuSlotIndex < visibleSlots) {
-            if (!moveItemStackTo(slotStack, visibleSlots, slots.size(), true)) {
+            if (!moveItemStackTo(slotStack, playerSlotStart, slots.size(), true)) {
+                return ItemStack.EMPTY;
+            }
+        } else if (fuelPump != null) {
+            //Payment slots only accept the items collected from customers.
+            int hotbarStart = playerSlotStart + 27;
+            boolean fromMainInventory = menuSlotIndex < hotbarStart;
+            if (!moveItemStackTo(slotStack, fromMainInventory ? hotbarStart : playerSlotStart, fromMainInventory ? slots.size() : hotbarStart, false)) {
                 return ItemStack.EMPTY;
             }
         } else if (isAllowedInIVInventory(slotStack)) {
@@ -150,6 +175,9 @@ public class BuilderInventoryContainerMenu extends AbstractContainerMenu {
 
         if (slotStack.isEmpty()) {
             slot.set(ItemStack.EMPTY);
+        } else if (fuelPump != null && menuSlotIndex < visibleSlots) {
+            //A partial shift-click changes the backing stack in place. Persist the new count.
+            slot.set(slotStack);
         } else {
             slot.setChanged();
         }
@@ -159,6 +187,19 @@ public class BuilderInventoryContainerMenu extends AbstractContainerMenu {
 
     @Override
     public void clicked(int slotID, int dragType, ClickType clickType, Player player) {
+        if (fuelPump != null && !inventory.world.isClient() && !fuelPump.canConfigure(WrapperPlayer.getWrapperFor(player))) {
+            return;
+        }
+        if (fuelPump != null && slotID >= visibleSlots && slotID < playerSlotStart) {
+            if (clickType == ClickType.PICKUP && (dragType == 0 || dragType == 1)) {
+                ItemStack template = getCarried().copy();
+                if (dragType == 1 && !template.isEmpty()) {
+                    template.setCount(1);
+                }
+                fuelPump.setOffer(slotID - visibleSlots, new WrapperItemStack(template));
+            }
+            return;
+        }
         if (heldPlayerSlot >= 0 && clickType == ClickType.SWAP && dragType == heldPlayerSlot) {
             return;
         }
@@ -173,6 +214,9 @@ public class BuilderInventoryContainerMenu extends AbstractContainerMenu {
     @Override
     public void removed(Player player) {
         super.removed(player);
+        if (fuelPump != null && !player.level.isClientSide) {
+            fuelPump.closed(WrapperPlayer.getWrapperFor(player));
+        }
         if (inventoryItem != null && !player.level.isClientSide) {
             saveHeldInventory();
             inventory.remove();
@@ -261,6 +305,9 @@ public class BuilderInventoryContainerMenu extends AbstractContainerMenu {
 
         @Override
         public void setChanged() {
+            if (fuelPump != null && !inventory.world.isClient()) {
+                fuelPump.markChanged();
+            }
             if (inventoryItem != null && !playerInventory.player.level.isClientSide) {
                 saveHeldInventory();
             }
@@ -273,7 +320,7 @@ public class BuilderInventoryContainerMenu extends AbstractContainerMenu {
 
         @Override
         public boolean canPlaceItem(int index, ItemStack stack) {
-            return isMapped(index) && isAllowedInIVInventory(stack) && inventory.isStackValid(new WrapperItemStack(stack), getBackingIndex(index));
+            return fuelPump == null && isMapped(index) && isAllowedInIVInventory(stack) && inventory.isStackValid(new WrapperItemStack(stack), getBackingIndex(index));
         }
 
         @Override
@@ -290,6 +337,11 @@ public class BuilderInventoryContainerMenu extends AbstractContainerMenu {
         }
 
         @Override
+        public boolean mayPlace(ItemStack stack) {
+            return fuelPump == null && super.mayPlace(stack);
+        }
+
+        @Override
         public int getMaxStackSize() {
             return inventory.getStackSize();
         }
@@ -302,6 +354,40 @@ public class BuilderInventoryContainerMenu extends AbstractContainerMenu {
         @Override
         public boolean isActive() {
             return pagedInventory.isMapped(index);
+        }
+    }
+
+    /** Displays a price template without allowing it to be taken as an item. */
+    private class OfferSlot extends Slot {
+        private final int offer;
+
+        private OfferSlot(Container offers, int offer) {
+            super(offers, offer, FuelPumpMenu.offerX(offer), FuelPumpMenu.offerY(offer));
+            this.offer = offer;
+        }
+
+        @Override
+        public ItemStack getItem() {
+            IWrapperItemStack template = fuelPump.getOffer(offer);
+            return template == null ? super.getItem() : ((WrapperItemStack) template).stack;
+        }
+
+        @Override
+        public void set(ItemStack stack) {
+            super.set(stack);
+            if (inventory.world.isClient()) {
+                fuelPump.setOffer(offer, new WrapperItemStack(stack));
+            }
+        }
+
+        @Override
+        public boolean mayPickup(Player player) {
+            return false;
+        }
+
+        @Override
+        public boolean mayPlace(ItemStack stack) {
+            return false;
         }
     }
 

@@ -8,12 +8,16 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Map.Entry;
 
 import minecrafttransportsimulator.items.components.AItemPack;
 import minecrafttransportsimulator.items.components.AItemSubTyped;
 import minecrafttransportsimulator.items.instances.ItemItem;
+import minecrafttransportsimulator.jsondefs.JSONConfigClient.JSONControlSettings;
+import minecrafttransportsimulator.jsondefs.JSONConfigClient.JSONRenderingSettings;
+import minecrafttransportsimulator.jsondefs.JSONConfigEntry;
 import minecrafttransportsimulator.jsondefs.JSONItem.JSONBooklet.BookletPage;
 import minecrafttransportsimulator.mcinterface.InterfaceManager;
 import minecrafttransportsimulator.packloading.JSONParser;
@@ -31,6 +35,7 @@ public class LanguageSystem {
     private static final Map<String, Map<String, LanguageEntry>> packLanguageEntries = new LinkedHashMap<>();
     private static boolean onClient;
     private static File dumpToFolder;
+    private static final String CONFIG_SETTING_PREFIX = "gui.config.setting.";
 
     /**
      * Called to init this system.  Must be called after all pack items are loaded, but
@@ -127,8 +132,16 @@ public class LanguageSystem {
         for (String packID : PackParser.getAllPackIDs()) {
             Map<String, LanguageEntry> packMap = packLanguageEntries.get(packID);
             for (String language : InterfaceManager.clientInterface.getAllLanguages()) {
-                String filePath = "/assets/" + packID + "/language/" + language + ".json";
+                String languageDirectory = "/assets/" + packID + "/language/";
+                String filePath = languageDirectory + language + ".json";
                 InputStream languageStream = InterfaceManager.coreInterface.getPackResource(filePath);
+                if (languageStream == null) {
+                    String normalizedLanguage = language.toLowerCase(Locale.ROOT);
+                    if (!normalizedLanguage.equals(language)) {
+                        filePath = languageDirectory + normalizedLanguage + ".json";
+                        languageStream = InterfaceManager.coreInterface.getPackResource(filePath);
+                    }
+                }
                 if (languageStream != null) {
                     JSONLanguageFile languageFile;
                     try {
@@ -306,6 +319,70 @@ public class LanguageSystem {
     public static final LanguageEntry GUI_INSTRUMENTS_IDLE = new LanguageEntry("gui.instruments.idle", "Select an instrument.");
     public static final LanguageEntry GUI_INSTRUMENTS_DECIDE = new LanguageEntry("gui.instruments.decide", "Click an instrument to add.");
 
+    private static String configSettingKey(String fieldName) {
+        return CONFIG_SETTING_PREFIX + fieldName.toLowerCase(Locale.ROOT);
+    }
+
+    private static void registerConfigSetting(String fieldName, String label, JSONConfigEntry<?> defaultEntry) {
+        String key = configSettingKey(fieldName);
+        new LanguageEntry(key, label);
+        new LanguageEntry(key + ".tooltip", defaultEntry.comment);
+    }
+
+    public static String getConfigSettingLabel(String fieldName) {
+        LanguageEntry entry = coreLanguageEntires.get(configSettingKey(fieldName));
+        return entry != null ? entry.getCurrentValue() : fieldName;
+    }
+
+    public static String getConfigSettingTooltip(String fieldName, String fallback) {
+        LanguageEntry entry = coreLanguageEntires.get(configSettingKey(fieldName) + ".tooltip");
+        return entry != null ? entry.getCurrentValue() : fallback;
+    }
+
+    static {
+        JSONRenderingSettings rendering = new JSONRenderingSettings();
+        registerConfigSetting("renderHUD_1P", "Show 1PP HUD", rendering.renderHUD_1P);
+        registerConfigSetting("renderHUD_3P", "Show 3PP HUD", rendering.renderHUD_3P);
+        registerConfigSetting("fullHUD_1P", "Full 1PP HUD", rendering.fullHUD_1P);
+        registerConfigSetting("fullHUD_3P", "Full 3PP HUD", rendering.fullHUD_3P);
+        registerConfigSetting("transpHUD_1P", "Clear 1PP HUD", rendering.transpHUD_1P);
+        registerConfigSetting("transpHUD_3P", "Clear 3PP HUD", rendering.transpHUD_3P);
+        registerConfigSetting("renderWindows", "Render Glass", rendering.renderWindows);
+        registerConfigSetting("innerWindows", "Interior Glass", rendering.innerWindows);
+        registerConfigSetting("freecam_3P", "3PP Freecam", rendering.freecam_3P);
+        registerConfigSetting("renderFlares", "Light Flares", rendering.renderFlares);
+        registerConfigSetting("renderBeams", "Light Beams", rendering.renderBeams);
+        registerConfigSetting("dynamicLights", "Dynamic Lights", rendering.dynamicLights);
+        registerConfigSetting("DynL_shadows", "DynLight Shadows", rendering.DynL_shadows);
+        registerConfigSetting("DynL_MaxLights", "Max Dynamic Lights", rendering.DynL_MaxLights);
+        registerConfigSetting("DynL_ShaderFB", "Shader Light Fallback", rendering.DynL_ShaderFB);
+        registerConfigSetting("brightLights", "Emissive Lights", rendering.brightLights);
+        registerConfigSetting("blendedLights", "Blend Light Beams", rendering.blendedLights);
+        registerConfigSetting("lightsTransp", "Alt. Light Rendering", rendering.lightsTransp);
+        registerConfigSetting("playerTweaks", "Player Animations", rendering.playerTweaks);
+        registerConfigSetting("gunCrosshair", "Gun Crosshairs", rendering.gunCrosshair);
+        registerConfigSetting("customInventoryTabs", "Custom Creative Tabs", rendering.customInventoryTabs);
+
+        JSONControlSettings controls = new JSONControlSettings();
+        registerConfigSetting("kbOverride", "Joystick Overrides Keyboard", controls.kbOverride);
+        registerConfigSetting("north360", "North at 360°", controls.north360);
+        registerConfigSetting("simpleThrottle", "Simplified Driving", controls.simpleThrottle);
+        registerConfigSetting("halfThrottle", "Half Throttle Default", controls.halfThrottle);
+        registerConfigSetting("autostartEng", "Auto-Start Engines", controls.autostartEng);
+        registerConfigSetting("autoTrnSignals", "Auto Turn Signals", controls.autoTrnSignals);
+        registerConfigSetting("useShifter", "Physical Gear Shifter", controls.useShifter);
+        registerConfigSetting("heliAutoLevel", "Heli Auto-Level", controls.heliAutoLevel);
+        registerConfigSetting("mouseYoke", "Mouse Yoke", controls.mouseYoke);
+        registerConfigSetting("arcadeMode", "Arcade Flight", controls.arcadeMode);
+        registerConfigSetting("showTutorial", "Show Tutorial", controls.showTutorial);
+        registerConfigSetting("showDefaultAircraftControlsMessageEveryTime", "Aircraft Control Hint", controls.showDefaultAircraftControlsMessageEveryTime);
+        registerConfigSetting("showHoverTxt", "Hover Hints", controls.showHoverTxt);
+        registerConfigSetting("cullingWarn", "Entity Culling Warning", controls.cullingWarn);
+        registerConfigSetting("classicJystk", "Legacy Joystick Support", controls.classicJystk);
+    }
+
+    public static final LanguageEntry GUI_CONFIG_VALUE_TRUE = new LanguageEntry("gui.config.value.true", "true");
+    public static final LanguageEntry GUI_CONFIG_VALUE_FALSE = new LanguageEntry("gui.config.value.false", "false");
     public static final LanguageEntry GUI_CONFIG_HEADER_RENDERING = new LanguageEntry("gui.config.header.rendering", "RENDERING");
     public static final LanguageEntry GUI_CONFIG_HEADER_CONFIG = new LanguageEntry("gui.config.header.config", "CONFIG");
     public static final LanguageEntry GUI_CONFIG_HEADER_CONTROLS = new LanguageEntry("gui.config.header.controls", "CONTROLS");
@@ -337,7 +414,7 @@ public class LanguageSystem {
     public static final LanguageEntry GUI_CONFIG_JOYSTICK_AXISMODE = new LanguageEntry("gui.config.joystick.axismode", "Axis mode: ");
     public static final LanguageEntry GUI_CONFIG_JOYSTICK_NORMAL = new LanguageEntry("gui.config.joystick.normal", "Normal");
     public static final LanguageEntry GUI_CONFIG_JOYSTICK_INVERT = new LanguageEntry("gui.config.joystick.invert", "Inverted");
-    public static final LanguageEntry GUI_CONFIG_RENDERING_LABEL = new LanguageEntry("gui.config.rendering.label", "Rendering mode. Slower modes have more compatibility with shaders and performance mods at the cost of FPS.");
+    public static final LanguageEntry GUI_CONFIG_RENDERING_LABEL = new LanguageEntry("gui.config.rendering.label", "Slower modes improve shader and performance mod compatibility but may reduce FPS.");
     public static final LanguageEntry GUI_CONFIG_RENDERING_MODE0 = new LanguageEntry("gui.config.rendering.mode0", "Superfast");
     public static final LanguageEntry GUI_CONFIG_RENDERING_MODE1 = new LanguageEntry("gui.config.rendering.mode1", "Fast");
     public static final LanguageEntry GUI_CONFIG_RENDERING_MODE2 = new LanguageEntry("gui.config.rendering.mode2", "Slow");
@@ -350,6 +427,9 @@ public class LanguageSystem {
     public static final LanguageEntry INTERACT_KEY_BIND = new LanguageEntry("interact.key.bind", "Key bound to vehicle.  Ready for locking/unlocking use.");
     public static final LanguageEntry INTERACT_KEY_HASKEY = new LanguageEntry("interact.key.haskey", "This vehicle already has a key for it.  Only OPs may make new keys for vehicles that already have them.");
     public static final LanguageEntry INTERACT_KEY_WRONGKEY = new LanguageEntry("interact.key.wrongkey", "This key does not go to this vehicle!");
+
+    public static final LanguageEntry GUI_FUELPUMP_OWNER = new LanguageEntry("gui.fuelpump.owner", "Owner: %s");
+    public static final LanguageEntry GUI_FUELPUMP_UNKNOWN_OWNER = new LanguageEntry("gui.fuelpump.unknownowner", "Unknown");
 
     public static final LanguageEntry INTERACT_FUELPUMP_NOFUEL = new LanguageEntry("interact.fuelpump.nofuel", "The pump is empty.  Either insert fuel into the pump via buckets, or connect it to a fluid or electrical system from the bottom.");
     public static final LanguageEntry INTERACT_FUELPUMP_FULLITEMS = new LanguageEntry("interact.fuelpump.fullitems", "This pump is set up to require payment for fuel, but it cannot accept more items.  Contact the owner to empty it!");
@@ -393,6 +473,8 @@ public class LanguageSystem {
     public static final LanguageEntry INTERACT_VEHICLE_NOSPACE = new LanguageEntry("interact.vehicle.nospace", "There is not enough space to place down this vehicle here.");
     public static final LanguageEntry INTERACT_VEHICLE_JUMPERPACK = new LanguageEntry("interact.vehicle.jumperpack", "Charged vehicle battery to maximum.");
     public static final LanguageEntry INTERACT_VEHICLE_NOFUEL = new LanguageEntry("interact.vehicle.nofuel", "There is no fuel in this vehicle.  The engine cannot start!");
+    public static final LanguageEntry INTERACT_VEHICLE_BUCKET_HINT = new LanguageEntry("interact.vehicle.buckethint", "Place a §6fuel pump §ffirst!");
+    public static final LanguageEntry INTERACT_VEHICLE_WRENCH_HINT = new LanguageEntry("interact.vehicle.wrenchhint", "Use a §6wrench §fto pick up vehicles!");
     public static final LanguageEntry INTERACT_VEHICLE_DISMOUNTCONFIRM = new LanguageEntry("interact.vehicle.dismountconfirm", "Press Shift again to dismount");
     public static final LanguageEntry INTERACT_MOUSEYOKE_ENABLED = new LanguageEntry("interact.mouseyoke.enabled", "Mouse Yoke enabled");
     public static final LanguageEntry INTERACT_MOUSEYOKE_DISABLED = new LanguageEntry("interact.mouseyoke.disabled", "Mouse Yoke disabled");
@@ -407,6 +489,9 @@ public class LanguageSystem {
     public static final LanguageEntry INTERACT_ARCADEMODE_NOTICE_MODE_DEFAULT = new LanguageEntry("interact.arcademode.notice.mode.default", "This mode defaults to %1$s. Press [%2$s] to switch. Your choice is remembered separately for each mode.");
     public static final LanguageEntry INTERACT_ARCADEMODE_NOTICE_MODE_OVERRIDE = new LanguageEntry("interact.arcademode.notice.mode.override", "This mode is set to %1$s from your saved choice. Press [%2$s] to switch. Your choice is remembered separately for each mode.");
     
+    public static final LanguageEntry INTERACT_PART_INSTALL_TOO_SMALL = new LanguageEntry("interact.partinstall.toosmall", "This part is too small to fit!");
+    public static final LanguageEntry INTERACT_PART_INSTALL_TOO_BIG = new LanguageEntry("interact.partinstall.toobig", "This part is too big to fit!");
+
     public static final LanguageEntry INTERACT_PARTREMOVE_HASPARTS = new LanguageEntry("interact.partremove.hasparts", "You must first remove all parts from this part to remove it!");
     public static final LanguageEntry INTERACT_PARTREMOVE_WRENCH = new LanguageEntry("interact.partremove.wrench", "This part requires a wrench to remove!");
     public static final LanguageEntry INTERACT_PARTREMOVE_SCREWDRIVER = new LanguageEntry("interact.partremove.screwdriver", "This part requires a screwdriver to remove!");

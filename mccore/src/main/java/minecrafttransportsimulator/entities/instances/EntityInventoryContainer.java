@@ -77,6 +77,10 @@ public class EntityInventoryContainer extends AEntityA_Base implements IInventor
         }
     }
 
+    public boolean acceptsLegacyMenuChanges() {
+        return true;
+    }
+
     /**
      * Saves inventory data to the passed-in NBT.
      */

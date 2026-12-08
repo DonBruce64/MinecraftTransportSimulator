@@ -24,8 +24,8 @@ public class ItemPartGroundDevice extends AItemPart {
     }
 
     @Override
-    public boolean isPartValidForPackDef(JSONPartDefinition placementDefinition, JSONSubDefinition subDefinition, boolean checkMinMax) {
-        return super.isPartValidForPackDef(placementDefinition, subDefinition, checkMinMax) && (!checkMinMax || (placementDefinition.minValue <= definition.ground.height && placementDefinition.maxValue >= definition.ground.height));
+    public PartSlotFit getPartSlotFit(JSONPartDefinition placementDefinition) {
+        return compareSlotValue(placementDefinition, definition.ground.height);
     }
 
     @Override

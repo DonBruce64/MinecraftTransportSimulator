@@ -21,8 +21,8 @@ public class ItemPartGun extends AItemPart {
     }
 
     @Override
-    public boolean isPartValidForPackDef(JSONPartDefinition placementDefinition, JSONSubDefinition subDefinition, boolean checkMinMax) {
-        return super.isPartValidForPackDef(placementDefinition, subDefinition, checkMinMax) && (!checkMinMax || (placementDefinition.minValue <= definition.gun.diameter && placementDefinition.maxValue >= definition.gun.diameter));
+    public PartSlotFit getPartSlotFit(JSONPartDefinition placementDefinition) {
+        return compareSlotValue(placementDefinition, definition.gun.diameter);
     }
 
     @Override

@@ -29,6 +29,8 @@ public abstract class GUIComponentButton extends GUIComponentCutout {
 
     public boolean enabled = true;
     public boolean isDynamicTexture;
+    /** Maximum text width when fitting a caption to its button. Zero keeps the default size. */
+    public int maxTextWidth;
     public final ColorRGB textColor;
     protected RenderableData renderable2;
     protected RenderableData renderable2L;
@@ -159,7 +161,7 @@ public abstract class GUIComponentButton extends GUIComponentCutout {
 
     @Override
     public void renderText(boolean renderTextLit, int worldLightValue) {
-        RenderText.drawText(text, null, textPosition, textColor, centeredText ? TextAlignment.CENTERED : TextAlignment.LEFT_ALIGNED, 1.0F, false, 0, renderTextLit || ignoreGUILightingState, worldLightValue);
+        RenderText.drawText(text, null, textPosition, textColor, centeredText ? TextAlignment.CENTERED : TextAlignment.LEFT_ALIGNED, 1.0F, maxTextWidth > 0, maxTextWidth, renderTextLit || ignoreGUILightingState, worldLightValue);
     }
 
     private void setOffsetVertices(AGUIBase gui, int textureHeightStart, RenderableVertices vertexObject) {

@@ -2,8 +2,12 @@ package mcinterface1122;
 
 import java.io.IOException;
 
+import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 
+import minecrafttransportsimulator.blocks.tileentities.instances.ATileEntityFuelPump;
+import minecrafttransportsimulator.guis.instances.FuelPumpMenu;
+import net.minecraft.client.gui.GuiTextField;
 import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.util.ResourceLocation;
@@ -21,6 +25,7 @@ public class BuilderInventoryContainerScreen extends GuiContainer {
     private final BuilderInventoryContainerMenu menu;
     private final ResourceLocation texture;
     private boolean draggingScrollbar;
+    private GuiTextField[] amounts;
 
     public BuilderInventoryContainerScreen(BuilderInventoryContainerMenu menu) {
         super(menu);
@@ -31,9 +36,34 @@ public class BuilderInventoryContainerScreen extends GuiContainer {
     }
 
     @Override
+    public void initGui() {
+        super.initGui();
+        FuelPumpMenu pump = menu.getFuelPump();
+        if (pump != null) {
+            amounts = new GuiTextField[ATileEntityFuelPump.OFFER_SLOTS];
+            for (int offer = 0; offer < amounts.length; ++offer) {
+                GuiTextField field = new GuiTextField(offer, fontRenderer, guiLeft + FuelPumpMenu.amountX(offer),
+                    guiTop + FuelPumpMenu.offerY(offer), FuelPumpMenu.AMOUNT_WIDTH, 16);
+                field.setMaxStringLength(10);
+                field.setValidator(FuelPumpMenu::isValidAmount);
+                field.setText(pump.getAmount(offer));
+                amounts[offer] = field;
+            }
+        }
+    }
+
+    @Override
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
         drawDefaultBackground();
         super.drawScreen(mouseX, mouseY, partialTicks);
+        if (amounts != null) {
+            for (int offer = 0; offer < amounts.length; ++offer) {
+                amounts[offer].drawTextBox();
+                fontRenderer.drawString(menu.getFuelPump().getAmountUnit(), guiLeft + FuelPumpMenu.amountX(offer) + FuelPumpMenu.AMOUNT_WIDTH + 3,
+                    guiTop + FuelPumpMenu.offerY(offer) + 4, 0x404040);
+            }
+            fontRenderer.drawString("Payments", guiLeft + 8, guiTop + FuelPumpMenu.PAYMENT_Y - 10, 0x404040);
+        }
         renderHoveredToolTip(mouseX, mouseY);
     }
 
@@ -54,6 +84,14 @@ public class BuilderInventoryContainerScreen extends GuiContainer {
             drawModalRectWithCustomSizedTexture(x, y, 194, 0, 18, 18, 256, 256);
         }
 
+        if (menu.getFuelPump() != null) {
+            for (int offer = 0; offer < ATileEntityFuelPump.OFFER_SLOTS; ++offer) {
+                int x = guiLeft + FuelPumpMenu.offerX(offer) - 1;
+                int y = guiTop + FuelPumpMenu.offerY(offer) - 1;
+                drawModalRectWithCustomSizedTexture(x, y, 194, 0, 18, 18, 256, 256);
+            }
+        }
+
         if (menu.getMaxRowOffset() > 0) {
             drawModalRectWithCustomSizedTexture(guiLeft + 174, guiTop + 11, 220, 0, 12, 7, 256, 256);
             drawModalRectWithCustomSizedTexture(guiLeft + 174, guiTop + 112, 232, 0, 12, 7, 256, 256);
@@ -64,7 +102,34 @@ public class BuilderInventoryContainerScreen extends GuiContainer {
     }
 
     @Override
+    protected void keyTyped(char typedChar, int keyCode) throws IOException {
+        if (amounts != null && keyCode != Keyboard.KEY_ESCAPE) {
+            for (int offer = 0; offer < amounts.length; ++offer) {
+                GuiTextField field = amounts[offer];
+                if (field.isFocused()) {
+                    String previous = field.getText();
+                    field.textboxKeyTyped(typedChar, keyCode);
+                    if (!field.getText().equals(previous)) {
+                        menu.getFuelPump().editAmount(offer, field.getText());
+                    }
+                    return;
+                }
+            }
+        }
+        super.keyTyped(typedChar, keyCode);
+    }
+
+    @Override
     protected void mouseClicked(int mouseX, int mouseY, int mouseButton) throws IOException {
+        if (amounts != null) {
+            boolean clickedField = false;
+            for (GuiTextField field : amounts) {
+                clickedField |= field.mouseClicked(mouseX, mouseY, mouseButton);
+            }
+            if (clickedField) {
+                return;
+            }
+        }
         if (mouseButton == 0 && menu.getMaxRowOffset() > 0) {
             if (isInside(mouseX, mouseY, SCROLLBAR_X, 11, SCROLLBAR_WIDTH, 7)) {
                 changeRow(menu.getRowOffset() - 1);

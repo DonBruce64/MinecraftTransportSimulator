@@ -1,5 +1,7 @@
 package minecrafttransportsimulator.packets.instances;
 
+import java.util.UUID;
+
 import io.netty.buffer.ByteBuf;
 import minecrafttransportsimulator.blocks.tileentities.instances.ATileEntityFuelPump;
 import minecrafttransportsimulator.guis.components.AGUIBase;
@@ -9,6 +11,7 @@ import minecrafttransportsimulator.mcinterface.IWrapperItemStack;
 import minecrafttransportsimulator.mcinterface.IWrapperPlayer;
 import minecrafttransportsimulator.mcinterface.InterfaceManager;
 import minecrafttransportsimulator.packets.components.APacketEntityInteract;
+import minecrafttransportsimulator.sound.SoundInstance;
 
 /**
  * Packet sent to pumps to pay for fluids.  This will remove an item
@@ -21,6 +24,7 @@ import minecrafttransportsimulator.packets.components.APacketEntityInteract;
 public class PacketTileEntityFuelPumpPayment extends APacketEntityInteract<ATileEntityFuelPump, IWrapperPlayer> {
     private final int slotClicked;
     private final int amountChangedTo;
+    private UUID sendingPlayerID;
 
     public PacketTileEntityFuelPumpPayment(ATileEntityFuelPump pump, IWrapperPlayer player, int slotClicked, int amountChangedTo) {
         super(pump, player);
@@ -48,8 +52,23 @@ public class PacketTileEntityFuelPumpPayment extends APacketEntityInteract<ATile
     }
 
     @Override
+    public void handleFromClient(AWrapperWorld world, IWrapperPlayer sendingPlayer) {
+        sendingPlayerID = sendingPlayer.getID();
+        super.handleFromClient(world, sendingPlayer);
+    }
+
+    @Override
     protected boolean handle(AWrapperWorld world, ATileEntityFuelPump pump, IWrapperPlayer player) {
+        if (slotClicked < 0 || slotClicked >= pump.fuelItems.getSize()) {
+            return false;
+        }
+        if (!world.isClient() && (!player.getID().equals(sendingPlayerID) || !pump.position.isDistanceToCloserThan(player.getPosition(), 8))) {
+            return false;
+        }
         if (amountChangedTo != -1) {
+            if (amountChangedTo < 0 || (!world.isClient() && !pump.canConfigure(player))) {
+                return false;
+            }
             pump.fuelAmounts.set(slotClicked, amountChangedTo);
             pump.hasChanged = true;
             return true;
@@ -58,13 +77,16 @@ public class PacketTileEntityFuelPumpPayment extends APacketEntityInteract<ATile
             if (world.isClient()) {
                 pump.fuelPurchased = pump.fuelAmounts.get(slotClicked);
                 pump.fuelDispensedThisPurchase = 0;
-                if (player.equals(InterfaceManager.clientInterface.getClientPlayer()) && AGUIBase.activeInputGUI instanceof GUIFuelPump) {
-                    AGUIBase.activeInputGUI.close();
+                if (player.equals(InterfaceManager.clientInterface.getClientPlayer())) {
+                    InterfaceManager.soundInterface.playQuickSound(new SoundInstance(pump, InterfaceManager.coreModID + ":pump_pay"));
+                    if (AGUIBase.activeInputGUI instanceof GUIFuelPump) {
+                        AGUIBase.activeInputGUI.close();
+                    }
                 }
                 return false;
-            } else if (player.getInventory().removeStack(stack, stack.getSize(), true)) {
-                stack = stack.copy();
-                pump.paymentItems.addStack(stack);
+            } else if (!stack.isEmpty() && pump.paymentItems.addStack(stack, stack.getSize(), false)
+                    && player.getInventory().removeStack(stack, stack.getSize(), true)) {
+                pump.paymentItems.addStack(stack.copy());
                 pump.fuelPurchased = pump.fuelAmounts.get(slotClicked);
                 pump.fuelDispensedThisPurchase = 0;
                 pump.hasChanged = true;
