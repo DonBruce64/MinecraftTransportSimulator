@@ -34,6 +34,7 @@ public abstract class ATileEntityFuelPump extends TileEntityDecor {
     public double fuelDispensedThisPurchase;
     public double fuelDispensedThisConnection;
     public final UUID placingPlayerID;
+    private String placingPlayerName;
 
     public ATileEntityFuelPump(AWrapperWorld world, Point3D position, IWrapperPlayer placingPlayer, ItemDecor item, IWrapperNBT data) {
         super(world, position, placingPlayer, item, data);
@@ -48,6 +49,7 @@ public abstract class ATileEntityFuelPump extends TileEntityDecor {
             this.fuelPurchased = data.getInteger("fuelPurchased");
             this.fuelDispensedThisPurchase = data.getDouble("fuelDispensedThisPurchase");
             this.placingPlayerID = placingPlayer != null ? placingPlayer.getID() : data.getUUID("placingPlayerID");
+            this.placingPlayerName = placingPlayer != null ? placingPlayer.getName() : data.getString("placingPlayerName");
         } else {
             this.fuelItems = new PumpInventory(world, null, OFFER_SLOTS);
             this.paymentItems = new PumpInventory(world, null, 18);
@@ -57,6 +59,7 @@ public abstract class ATileEntityFuelPump extends TileEntityDecor {
                 this.fuelAmounts.add(0);
             }
             this.placingPlayerID = placingPlayer != null ? placingPlayer.getID() : null;
+            this.placingPlayerName = placingPlayer != null ? placingPlayer.getName() : "";
         }
     }
 
@@ -220,6 +223,18 @@ public abstract class ATileEntityFuelPump extends TileEntityDecor {
         return player.getID().equals(placingPlayerID) || player.isOP();
     }
 
+    /** Refreshes the saved owner name from the server's player list or profile cache when the buyer menu opens. */
+    public String getOwnerName() {
+        if (placingPlayerID != null && !world.isClient()) {
+            String name = world.getKnownPlayerName(placingPlayerID);
+            if (!name.isEmpty() && !name.equals(placingPlayerName)) {
+                placingPlayerName = name;
+                hasChanged = true;
+            }
+        }
+        return placingPlayerName;
+    }
+
     public String getAmountUnit() {
         return "mB";
     }
@@ -263,6 +278,9 @@ public abstract class ATileEntityFuelPump extends TileEntityDecor {
         data.setDouble("fuelDispensedThisPurchase", fuelDispensedThisPurchase);
         if (placingPlayerID != null) {
             data.setUUID("placingPlayerID", placingPlayerID);
+            if (!placingPlayerName.isEmpty()) {
+                data.setString("placingPlayerName", placingPlayerName);
+            }
         }
         return data;
     }

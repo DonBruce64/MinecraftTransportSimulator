@@ -32,21 +32,27 @@ import minecrafttransportsimulator.packets.components.APacketEntityInteract;
  */
 public class PacketEntityGUIRequest extends APacketEntityInteract<AEntityB_Existing, IWrapperPlayer> {
     private final EntityGUIType guiRequested;
+    private final String fuelPumpOwner;
 
     public PacketEntityGUIRequest(AEntityB_Existing entity, IWrapperPlayer player, EntityGUIType guiRequested) {
         super(entity, player);
         this.guiRequested = guiRequested;
+        this.fuelPumpOwner = guiRequested == EntityGUIType.FUEL_PUMP ? ((ATileEntityFuelPump) entity).getOwnerName() : "";
     }
 
     public PacketEntityGUIRequest(ByteBuf buf) {
         super(buf);
         this.guiRequested = EntityGUIType.values()[buf.readByte()];
+        this.fuelPumpOwner = guiRequested == EntityGUIType.FUEL_PUMP && buf.isReadable() ? readStringFromBuffer(buf) : "";
     }
 
     @Override
     public void writeToBuffer(ByteBuf buf) {
         super.writeToBuffer(buf);
         buf.writeByte(guiRequested.ordinal());
+        if (guiRequested == EntityGUIType.FUEL_PUMP) {
+            writeStringToBuffer(fuelPumpOwner, buf);
+        }
     }
 
     @Override
@@ -59,8 +65,10 @@ public class PacketEntityGUIRequest extends APacketEntityInteract<AEntityB_Exist
                 new GUIInventoryContainer(((TileEntityChest) entity).inventory, ((TileEntityChest) entity).subDefinition.inventoryTexture, false);
                 break;
             case FUEL_PUMP:
-                new GUIFuelPump((ATileEntityFuelPump) entity);
-                break;
+                if (world.isClient()) {
+                    new GUIFuelPump((ATileEntityFuelPump) entity, fuelPumpOwner);
+                }
+                return false;
             case PACK_EXPORTER:
                 new GUIPackExporter((EntityVehicleF_Physics) entity);
                 break;

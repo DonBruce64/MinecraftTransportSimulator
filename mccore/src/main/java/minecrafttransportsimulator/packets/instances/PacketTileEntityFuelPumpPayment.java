@@ -11,6 +11,7 @@ import minecrafttransportsimulator.mcinterface.IWrapperItemStack;
 import minecrafttransportsimulator.mcinterface.IWrapperPlayer;
 import minecrafttransportsimulator.mcinterface.InterfaceManager;
 import minecrafttransportsimulator.packets.components.APacketEntityInteract;
+import minecrafttransportsimulator.sound.SoundInstance;
 
 /**
  * Packet sent to pumps to pay for fluids.  This will remove an item
@@ -76,8 +77,11 @@ public class PacketTileEntityFuelPumpPayment extends APacketEntityInteract<ATile
             if (world.isClient()) {
                 pump.fuelPurchased = pump.fuelAmounts.get(slotClicked);
                 pump.fuelDispensedThisPurchase = 0;
-                if (player.equals(InterfaceManager.clientInterface.getClientPlayer()) && AGUIBase.activeInputGUI instanceof GUIFuelPump) {
-                    AGUIBase.activeInputGUI.close();
+                if (player.equals(InterfaceManager.clientInterface.getClientPlayer())) {
+                    InterfaceManager.soundInterface.playQuickSound(new SoundInstance(pump, InterfaceManager.coreModID + ":pump_pay"));
+                    if (AGUIBase.activeInputGUI instanceof GUIFuelPump) {
+                        AGUIBase.activeInputGUI.close();
+                    }
                 }
                 return false;
             } else if (!stack.isEmpty() && pump.paymentItems.addStack(stack, stack.getSize(), false)

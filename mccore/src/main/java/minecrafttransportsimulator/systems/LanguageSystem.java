@@ -351,6 +351,9 @@ public class LanguageSystem {
     public static final LanguageEntry INTERACT_KEY_HASKEY = new LanguageEntry("interact.key.haskey", "This vehicle already has a key for it.  Only OPs may make new keys for vehicles that already have them.");
     public static final LanguageEntry INTERACT_KEY_WRONGKEY = new LanguageEntry("interact.key.wrongkey", "This key does not go to this vehicle!");
 
+    public static final LanguageEntry GUI_FUELPUMP_OWNER = new LanguageEntry("gui.fuelpump.owner", "Owner: %s");
+    public static final LanguageEntry GUI_FUELPUMP_UNKNOWN_OWNER = new LanguageEntry("gui.fuelpump.unknownowner", "Unknown");
+
     public static final LanguageEntry INTERACT_FUELPUMP_NOFUEL = new LanguageEntry("interact.fuelpump.nofuel", "The pump is empty.  Either insert fuel into the pump via buckets, or connect it to a fluid or electrical system from the bottom.");
     public static final LanguageEntry INTERACT_FUELPUMP_FULLITEMS = new LanguageEntry("interact.fuelpump.fullitems", "This pump is set up to require payment for fuel, but it cannot accept more items.  Contact the owner to empty it!");
     public static final LanguageEntry INTERACT_FUELPUMP_TOOFAR = new LanguageEntry("interact.fuelpump.toofar", "The pump is too far away from the vehicle.  The pump should be no more than 16 blocks away.");

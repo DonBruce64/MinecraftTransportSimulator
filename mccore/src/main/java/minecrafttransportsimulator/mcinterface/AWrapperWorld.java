@@ -119,6 +119,9 @@ public abstract class AWrapperWorld extends EntityManager {
      */
     public abstract IWrapperEntity getExternalEntity(UUID entityID);
 
+    /** Returns the online or locally cached server name for this player, or an empty string. */
+    public abstract String getKnownPlayerName(UUID playerID);
+
     /**
      * Returns a list of entities within the specified bounds.
      * Only for wrapped entities: normal entities should be checked via
