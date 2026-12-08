@@ -2,6 +2,7 @@ package minecrafttransportsimulator.guis.instances;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -9,6 +10,7 @@ import java.util.Map;
 
 import minecrafttransportsimulator.baseclasses.ColorRGB;
 import minecrafttransportsimulator.guis.components.AGUIBase;
+import minecrafttransportsimulator.guis.components.AGUIComponent;
 import minecrafttransportsimulator.guis.components.GUIComponentButton;
 import minecrafttransportsimulator.guis.components.GUIComponentCutout;
 import minecrafttransportsimulator.guis.components.GUIComponentLabel;
@@ -146,10 +148,10 @@ public class GUIConfig extends AGUIBase {
 
         //Config buttons and text.
         //We have two sets here.  One for rendering, one for controls.
-        //The rendering page holds more entries, so its rows are shorter: its 10 rows end at y 140, above the mode label.
+        //The rendering page has 11 rows with the last one starting at y 140.
         renderNumberButtons.clear();
         populateConfigButtonList(renderConfigButtons, ConfigSystem.client.renderingSettings, 12);
-        populateConfigButtonList(controlConfigButtons, ConfigSystem.client.controlSettings, 16);
+        populateConfigButtonList(controlConfigButtons, ConfigSystem.client.controlSettings, 14);
 
         //Add render mode components.
         addComponent(renderMode0Button = new GUIComponentButton(this, guiLeft + 20, guiTop + 166, 70, 20, LanguageSystem.GUI_CONFIG_RENDERING_MODE0.getCurrentValue()) {
@@ -173,7 +175,7 @@ public class GUIConfig extends AGUIBase {
                 ConfigSystem.saveToDisk();
             }
         });
-        addComponent(new GUIComponentLabel(guiLeft + 10, guiTop + 152, ColorRGB.BLACK, LanguageSystem.GUI_CONFIG_RENDERING_LABEL.getCurrentValue(), TextAlignment.LEFT_ALIGNED, 0.75F, getWidth() - 20).setComponent(renderMode1Button));
+        addComponent(new GUIComponentLabel(guiLeft + 10, guiTop + 155, ColorRGB.BLACK, LanguageSystem.GUI_CONFIG_RENDERING_LABEL.getCurrentValue(), TextAlignment.LEFT_ALIGNED, 0.75F, getWidth() - 20, null, true).setComponent(renderMode1Button));
 
         //Control selection buttons and text.
         controlSelectionButtons.clear();
@@ -204,7 +206,8 @@ public class GUIConfig extends AGUIBase {
 
             //Add screen label if we haven't already.
             if (controlSelectionButtons.size() == 1) {
-                addComponent(new GUIComponentLabel(guiLeft + 20, guiTop + 10, ColorRGB.BLACK, LanguageSystem.GUI_CONFIG_CONTROLS_TITLE.getCurrentValue()).setComponent(buttonKeyboard));
+                addComponent(new GUIComponentLabel(guiLeft + 20, guiTop + 10, ColorRGB.BLACK, LanguageSystem.GUI_CONFIG_CONTROLS_TITLE.getCurrentValue(),
+                    TextAlignment.LEFT_ALIGNED, 1.0F, 216, null, true).setComponent(buttonKeyboard));
             }
         }
 
@@ -223,7 +226,7 @@ public class GUIConfig extends AGUIBase {
                 ConfigSystem.saveToDisk();
             }
         });
-        addComponent(soundVolumeLabel = new GUIComponentLabel(guiLeft + 128, guiTop + 145, ColorRGB.BLACK, LanguageSystem.GUI_CONFIG_CONTROLS_SOUNDVOLUME.getCurrentValue() + ConfigSystem.client.controlSettings.soundVolume.value, TextAlignment.CENTERED, 1.0F));
+        addComponent(soundVolumeLabel = new GUIComponentLabel(guiLeft + 128, guiTop + 145, ColorRGB.BLACK, LanguageSystem.GUI_CONFIG_CONTROLS_SOUNDVOLUME.getCurrentValue() + ConfigSystem.client.controlSettings.soundVolume.value, TextAlignment.CENTERED, 1.0F, 96, null, true));
         soundVolumeLabel.setComponent(soundVolumeDownButton);
 
         addComponent(radioVolumeUpButton = new GUIComponentButton(this, soundVolumeUpButton.constructedX, soundVolumeUpButton.constructedY + soundVolumeUpButton.height, soundVolumeUpButton.width, soundVolumeUpButton.height, "/\\") {
@@ -240,7 +243,7 @@ public class GUIConfig extends AGUIBase {
                 ConfigSystem.saveToDisk();
             }
         });
-        addComponent(radioVolumeLabel = new GUIComponentLabel(soundVolumeLabel.constructedX, soundVolumeLabel.constructedY + soundVolumeDownButton.height, ColorRGB.BLACK, LanguageSystem.GUI_CONFIG_CONTROLS_RADIOVOLUME.getCurrentValue() + ConfigSystem.client.controlSettings.soundVolume.value, TextAlignment.CENTERED, 1.0F));
+        addComponent(radioVolumeLabel = new GUIComponentLabel(soundVolumeLabel.constructedX, soundVolumeLabel.constructedY + soundVolumeDownButton.height, ColorRGB.BLACK, LanguageSystem.GUI_CONFIG_CONTROLS_RADIOVOLUME.getCurrentValue() + ConfigSystem.client.controlSettings.radioVolume.value, TextAlignment.CENTERED, 1.0F, 96, null, true));
         radioVolumeLabel.setComponent(radioVolumeDownButton);
 
         //Keyboard buttons and text.
@@ -250,6 +253,7 @@ public class GUIConfig extends AGUIBase {
             //First add the editable controls.
             int verticalOffset = 20;
             int horizontalOffset = 80;
+            int keyboardBottom = guiTop;
             Map<GUIComponentTextBox, ControlsKeyboard> boxesForControls = new HashMap<>();
             for (ControlsKeyboard keyboardControl : ControlSystem.ControlsKeyboard.values()) {
                 if (keyboardControl.systemName.contains(controlType.name().toLowerCase())) {
@@ -276,9 +280,10 @@ public class GUIConfig extends AGUIBase {
                     };
                     boxesForControls.put(box, keyboardControl);
                     addComponent(box);
+                    keyboardBottom = Math.max(keyboardBottom, box.constructedY + box.height);
 
                     //Now create the label.
-                    addComponent(new GUIComponentLabel(box.constructedX - 70, box.constructedY + 2, ColorRGB.BLACK, keyboardControl.language.getCurrentValue() + ":").setComponent(box));
+                    addComponent(new GUIComponentLabel(box.constructedX - 70, box.constructedY + 2, ColorRGB.BLACK, keyboardControl.language.getCurrentValue() + ":", TextAlignment.LEFT_ALIGNED, 1.0F, 66, null, true).setComponent(box));
 
                     verticalOffset += 11;
                     if (verticalOffset > 20 + 11 * 10) {
@@ -289,15 +294,15 @@ public class GUIConfig extends AGUIBase {
             }
             keyboardBoxes.put(controlType, boxesForControls);
 
-            //Now add the dynamic controls.
-            byte offset = 0;
+            //Leave a gap below the last editable binding before listing shortcuts.
+            int shortcutY = keyboardBottom + 8;
             Map<GUIComponentLabel, ControlsKeyboardDynamic> dynamicLabels = new HashMap<>();
             for (ControlsKeyboardDynamic dynamicControl : ControlsKeyboardDynamic.values()) {
                 if (dynamicControl.name().toLowerCase(Locale.ROOT).contains(controlType.name().toLowerCase())) {
-                    GUIComponentLabel label = new GUIComponentLabel(guiLeft + 10, guiTop + 135 + offset, ColorRGB.BLACK, "");
+                    GUIComponentLabel label = new GUIComponentLabel(guiLeft + 10, shortcutY, ColorRGB.BLACK, "", TextAlignment.LEFT_ALIGNED, 1.0F, 166, null, true);
                     dynamicLabels.put(label, dynamicControl);
                     addComponent(label);
-                    offset += 11;
+                    shortcutY += 11;
                 }
             }
             keyboardLabels.put(controlType, dynamicLabels);
@@ -324,8 +329,10 @@ public class GUIConfig extends AGUIBase {
 
             //Link the header text to the first joystick button.
             if (joystickSelectionButtons.size() == 1) {
-                addComponent(new GUIComponentLabel(guiLeft + 20, guiTop + 10, ColorRGB.BLACK, LanguageSystem.GUI_CONFIG_JOYSTICK_SELECT.getCurrentValue()).setComponent(button));
-                addComponent(new GUIComponentLabel(guiLeft + 15, guiTop + 25, ColorRGB.BLACK, LanguageSystem.GUI_CONFIG_JOYSTICK_NAME.getCurrentValue()).setComponent(button));
+                addComponent(new GUIComponentLabel(guiLeft + 20, guiTop + 10, ColorRGB.BLACK, LanguageSystem.GUI_CONFIG_JOYSTICK_SELECT.getCurrentValue(),
+                    TextAlignment.LEFT_ALIGNED, 1.0F, 216, null, true).setComponent(button));
+                addComponent(new GUIComponentLabel(guiLeft + 15, guiTop + 25, ColorRGB.BLACK, LanguageSystem.GUI_CONFIG_JOYSTICK_NAME.getCurrentValue(),
+                    TextAlignment.LEFT_ALIGNED, 1.0F, 226, null, true).setComponent(button));
             }
         }
 
@@ -376,11 +383,15 @@ public class GUIConfig extends AGUIBase {
         });
         addComponent(deadzone_text = new GUIComponentTextBox(this, guiLeft + 120, guiTop + 10, 100, ""));
 
-        addComponent(new GUIComponentLabel(guiLeft + 15, guiTop + 20, ColorRGB.BLACK, LanguageSystem.GUI_CONFIG_JOYSTICK_MAPPING.getCurrentValue()).setComponent(componentListUpButton));
+        addComponent(new GUIComponentLabel(guiLeft + 15, guiTop + 20, ColorRGB.BLACK, LanguageSystem.GUI_CONFIG_JOYSTICK_MAPPING.getCurrentValue(),
+            TextAlignment.LEFT_ALIGNED, 1.0F, 81, null, true).setComponent(componentListUpButton));
         addComponent(new GUIComponentLabel(guiLeft + 15, guiTop + 35, ColorRGB.BLACK, "#").setComponent(componentListUpButton));
-        addComponent(new GUIComponentLabel(guiLeft + 30, guiTop + 35, ColorRGB.BLACK, LanguageSystem.GUI_CONFIG_JOYSTICK_NAME.getCurrentValue()).setComponent(componentListUpButton));
-        addComponent(new GUIComponentLabel(guiLeft + 100, guiTop + 35, ColorRGB.BLACK, LanguageSystem.GUI_CONFIG_JOYSTICK_STATE.getCurrentValue()).setComponent(componentListUpButton));
-        addComponent(new GUIComponentLabel(guiLeft + 140, guiTop + 35, ColorRGB.BLACK, LanguageSystem.GUI_CONFIG_JOYSTICK_ASSIGNMENT.getCurrentValue()).setComponent(componentListUpButton));
+        addComponent(new GUIComponentLabel(guiLeft + 30, guiTop + 35, ColorRGB.BLACK, LanguageSystem.GUI_CONFIG_JOYSTICK_NAME.getCurrentValue(),
+            TextAlignment.LEFT_ALIGNED, 1.0F, 66, null, true).setComponent(componentListUpButton));
+        addComponent(new GUIComponentLabel(guiLeft + 100, guiTop + 35, ColorRGB.BLACK, LanguageSystem.GUI_CONFIG_JOYSTICK_STATE.getCurrentValue(),
+            TextAlignment.LEFT_ALIGNED, 1.0F, 36, null, true).setComponent(componentListUpButton));
+        addComponent(new GUIComponentLabel(guiLeft + 140, guiTop + 35, ColorRGB.BLACK, LanguageSystem.GUI_CONFIG_JOYSTICK_ASSIGNMENT.getCurrentValue(),
+            TextAlignment.LEFT_ALIGNED, 1.0F, 105, null, true).setComponent(componentListUpButton));
 
         //Joystick assignment buttons and text.
         //Global buttons and labels for digital and analog.
@@ -416,7 +427,8 @@ public class GUIConfig extends AGUIBase {
                 joystickComponentId = -1;
             }
         });
-        addComponent(new GUIComponentLabel(guiLeft + 20, guiTop + 10, ColorRGB.BLACK, LanguageSystem.GUI_CONFIG_JOYSTICK_CHOOSEMAP.getCurrentValue()).setComponent(clearAssignmentButton));
+        addComponent(new GUIComponentLabel(guiLeft + 20, guiTop + 10, ColorRGB.BLACK, LanguageSystem.GUI_CONFIG_JOYSTICK_CHOOSEMAP.getCurrentValue(),
+            TextAlignment.LEFT_ALIGNED, 1.0F, 216, null, true).setComponent(clearAssignmentButton));
 
         //Digital and analog buttons.
         digitalAssignButtons.clear();
@@ -492,8 +504,17 @@ public class GUIConfig extends AGUIBase {
         axisMinBoundsTextBox.enabled = false;
         addComponent(axisMaxBoundsTextBox = new GUIComponentTextBox(this, guiLeft + 50, guiTop + 60, 150, "0.0"));
         axisMaxBoundsTextBox.enabled = false;
-        addComponent(new GUIComponentLabel(guiLeft + 20, guiTop + 10, ColorRGB.BLACK, LanguageSystem.GUI_CONFIG_JOYSTICK_CALIBRATE1.getCurrentValue()).setComponent(confirmBoundsButton));
-        addComponent(new GUIComponentLabel(guiLeft + 20, guiTop + 20, ColorRGB.BLACK, LanguageSystem.GUI_CONFIG_JOYSTICK_CALIBRATE2.getCurrentValue()).setComponent(confirmBoundsButton));
+        addComponent(new GUIComponentLabel(guiLeft + 20, guiTop + 10, ColorRGB.BLACK, LanguageSystem.GUI_CONFIG_JOYSTICK_CALIBRATE1.getCurrentValue(),
+            TextAlignment.LEFT_ALIGNED, 1.0F, 216, null, true).setComponent(confirmBoundsButton));
+        addComponent(new GUIComponentLabel(guiLeft + 20, guiTop + 20, ColorRGB.BLACK, LanguageSystem.GUI_CONFIG_JOYSTICK_CALIBRATE2.getCurrentValue(),
+            TextAlignment.LEFT_ALIGNED, 1.0F, getWidth() - 40, null, true).setComponent(confirmBoundsButton));
+
+        for (AGUIComponent component : components) {
+            if (component instanceof GUIComponentButton) {
+                GUIComponentButton button = (GUIComponentButton) component;
+                button.maxTextWidth = button.width - 8;
+            }
+        }
     }
 
     @Override
@@ -584,7 +605,7 @@ public class GUIConfig extends AGUIBase {
             GUIComponentButton button = joystickSelectionButtons.get(i);
             if (allJoystickNames.size() > i) {
                 button.visible = configuringControls && !configuringKeyboard && controlConfiguring != null && selectedJoystickName == null;
-                button.text = String.format(" %-30.28s", allJoystickNames.get(i));
+                button.text = allJoystickNames.get(i);
             } else {
                 button.visible = false;
             }
@@ -715,7 +736,8 @@ public class GUIConfig extends AGUIBase {
             if (field.getType().equals(JSONConfigEntry.class)) {
                 try {
                     JSONConfigEntry<?> configEntry = (JSONConfigEntry<?>) field.get(configObject);
-                    if (configEntry.value.getClass().equals(Integer.class) && "DynL_MaxLights".equals(field.getName())) {
+                    String fieldName = field.getName();
+                    if (configEntry.value.getClass().equals(Integer.class) && "DynL_MaxLights".equals(fieldName)) {
                         GUIComponentButton button = new GUIComponentButton(this, guiLeft + 85 + 120 * (index % 2), guiTop + 20 + rowHeight * (index / 2), 40, rowHeight, String.valueOf(configEntry.value)) {
                             @Override
                             public void onClicked(boolean leftSide) {
@@ -730,39 +752,35 @@ public class GUIConfig extends AGUIBase {
 
                             @Override
                             public List<String> getTooltipText() {
-                                List<String> tooltipText = new ArrayList<>();
-                                tooltipText.add(configEntry.comment);
-                                return tooltipText;
+                                return Collections.singletonList(LanguageSystem.getConfigSettingTooltip(fieldName, configEntry.comment));
                             }
                         };
                         addComponent(button);
                         renderNumberButtons.put(button, (JSONConfigEntry<Integer>) configEntry);
-                        addComponent(new GUIComponentLabel(button.constructedX - 75, button.constructedY + rowHeight / 2 - 3, ColorRGB.BLACK, field.getName()).setComponent(button));
+                        addConfigOptionLabel(button, fieldName);
                         ++index;
                     } else if (configEntry.value.getClass().equals(Boolean.class)) {
-                        String fieldName = field.getName();
-                        GUIComponentButton button = new GUIComponentButton(this, guiLeft + 85 + 120 * (index % 2), guiTop + 20 + rowHeight * (index / 2), 40, rowHeight, String.valueOf(configEntry.value)) {
+                        GUIComponentButton button = new GUIComponentButton(this, guiLeft + 85 + 120 * (index % 2), guiTop + 20 + rowHeight * (index / 2), 40, rowHeight, getToggleText((Boolean) configEntry.value)) {
                             @Override
                             public void onClicked(boolean leftSide) {
                                 if ("mouseYoke".equals(fieldName)) {
                                     ControlSystem.toggleMouseYoke();
                                 } else {
-                                    configButtons.get(this).value = !Boolean.parseBoolean(text);
+                                    JSONConfigEntry<Boolean> entry = configButtons.get(this);
+                                    entry.value = !entry.value;
                                     ConfigSystem.saveToDisk();
                                 }
-                                text = String.valueOf(configButtons.get(this).value);
+                                text = getToggleText(configButtons.get(this).value);
                             }
 
                             @Override
                             public List<String> getTooltipText() {
-                                List<String> tooltipText = new ArrayList<>();
-                                tooltipText.add(configEntry.comment);
-                                return tooltipText;
+                                return Collections.singletonList(LanguageSystem.getConfigSettingTooltip(fieldName, configEntry.comment));
                             }
                         };
                         addComponent(button);
                         configButtons.put(button, (JSONConfigEntry<Boolean>) configEntry);
-                        addComponent(new GUIComponentLabel(button.constructedX - 75, button.constructedY + rowHeight / 2 - 3, ColorRGB.BLACK, field.getName()).setComponent(button));
+                        addConfigOptionLabel(button, fieldName);
                         ++index;
                     }
                 } catch (Exception e) {
@@ -770,6 +788,16 @@ public class GUIConfig extends AGUIBase {
                 }
             }
         }
+    }
+
+    private void addConfigOptionLabel(GUIComponentButton button, String fieldName) {
+        String label = LanguageSystem.getConfigSettingLabel(fieldName);
+        addComponent(new GUIComponentLabel(button.constructedX - 75, button.constructedY + button.height / 2 - 4,
+            ColorRGB.BLACK, label, TextAlignment.LEFT_ALIGNED, 1.0F, 71, null, true).setComponent(button));
+    }
+
+    private static String getToggleText(boolean enabled) {
+        return (enabled ? LanguageSystem.GUI_CONFIG_VALUE_TRUE : LanguageSystem.GUI_CONFIG_VALUE_FALSE).getCurrentValue();
     }
 
     private static enum ControlTypeEnum {
