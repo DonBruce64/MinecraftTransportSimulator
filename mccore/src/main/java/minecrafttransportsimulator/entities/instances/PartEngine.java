@@ -77,6 +77,7 @@ public class PartEngine extends APart {
     public final ComputedVariable shiftNeutralVar;
     public final ComputedVariable shiftSelectionVar;
     public final ComputedVariable hoursVar;
+    private final ComputedVariable explodedVar;
 
     private final ComputedVariable maxRPMVar;
     private final ComputedVariable maxSafeRPMVar;
@@ -143,6 +144,7 @@ public class PartEngine extends APart {
         addVariable(this.shiftNeutralVar = new ComputedVariable(this, "engine_shift_neutral", data));
         addVariable(this.shiftSelectionVar = new ComputedVariable(this, "engine_shift_request", data));
         addVariable(this.hoursVar = new ComputedVariable(this, HOURS_VARIABLE, data));
+        addVariable(this.explodedVar = new ComputedVariable(this, "engine_exploded"));
 
         addVariable(this.maxRPMVar = new ComputedVariable(this, "maxRPM"));
         addVariable(this.maxSafeRPMVar = new ComputedVariable(this, "maxSafeRPM"));
@@ -237,6 +239,10 @@ public class PartEngine extends APart {
     @Override
     public void update() {
         super.update();
+        if (!isValid && explodedVar.isActive) {
+            //The final update plays pack effects without running the removed engine.
+            return;
+        }
         //Reset states.
         backfired = false;
         badShift = false;
@@ -455,6 +461,7 @@ public class PartEngine extends APart {
                     hoursVar.adjustBy(0.001 * (temp - OVERHEAT_TEMP_1) * getTotalWearFactor(), false);
                     if (temp > FAILURE_TEMP && !world.isClient()) {
                         explodeEngine();
+                        return;
                     }
                 }
             }
@@ -1033,7 +1040,23 @@ public class PartEngine extends APart {
 
     protected void explodeEngine() {
         world.spawnExplosion(position, 0F, false, false);
-        entityOn.removePart(this, false, true);
+        InterfaceManager.packetInterface.sendToAllClients(new PacketPartEngine(this, Signal.EXPLODED));
+        removeExplodedEngine();
+    }
+
+    /** Removes the engine and keeps its explosion variable active through the final animation tick. */
+    public void removeExplodedEngine() {
+        if (isValid) {
+            running = false;
+            internalFuel = 0;
+            explodedVar.setActive(true, false);
+            try {
+                //The engine signal also removes the part on clients.
+                entityOn.removePart(this, true, false);
+            } finally {
+                explodedVar.setActive(false, false);
+            }
+        }
     }
 
     //--------------------START OF ENGINE GEAR METHODS--------------------
