@@ -43,6 +43,7 @@ import net.minecraft.util.EnumFacing;
 import net.minecraft.util.EnumHand;
 import net.minecraft.util.SoundCategory;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.text.TextFormatting;
 import net.minecraft.world.World;
 import net.minecraftforge.event.RegistryEvent;
 import net.minecraftforge.fml.common.Mod.EventBusSubscriber;
@@ -95,6 +96,12 @@ public class BuilderItem extends Item implements IBuilderItemInterface {
      */
     @Override
     public String getItemStackDisplayName(ItemStack stack) {
+        if (item instanceof ItemItem && stack.hasTagCompound()) {
+            String name = ((ItemItem) item).getBoundKeyName(new WrapperNBT(stack.getTagCompound()));
+            if (name != null) {
+                return TextFormatting.GOLD + name;
+            }
+        }
         return item.getItemName();
     }
 
@@ -108,10 +115,16 @@ public class BuilderItem extends Item implements IBuilderItemInterface {
     @Override
     @SideOnly(Side.CLIENT)
     public void addInformation(ItemStack stack, @Nullable World world, List<String> tooltipLines, ITooltipFlag flagIn) {
+        int firstDescriptionLine = tooltipLines.size();
         if (stack.hasTagCompound()) {
             item.addTooltipLines(tooltipLines, new WrapperNBT(stack.getTagCompound()));
         } else {
             item.addTooltipLines(tooltipLines, InterfaceManager.coreInterface.getNewNBTWrapper());
+        }
+        if (item.isFromCorePack()) {
+            for (int i = firstDescriptionLine; i < tooltipLines.size(); ++i) {
+                tooltipLines.set(i, TextFormatting.GRAY + tooltipLines.get(i));
+            }
         }
     }
 

@@ -253,6 +253,10 @@ public class InterfaceClient implements IInterfaceClient {
         for (int i = 0; i < tooltipLines.size(); ++i) {
             ITextComponent component = tooltipLines.get(i);
             Style style = component.getStyle();
+            if (i == 0 && component.getSiblings().size() == 1) {
+                // The first tooltip line wraps the item name in the rarity style.
+                style = component.getSiblings().get(0).getStyle().applyTo(style);
+            }
             String stringToAdd = "";
             if (style.isBold()) {
                 stringToAdd += RenderText.FORMATTING_CHAR + RenderText.BOLD_FORMATTING_CHAR;

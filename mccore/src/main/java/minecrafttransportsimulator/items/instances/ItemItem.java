@@ -1,7 +1,10 @@
 package minecrafttransportsimulator.items.instances;
 
+import java.util.Collections;
 import java.util.List;
+import java.util.Map.Entry;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 import minecrafttransportsimulator.baseclasses.BoundingBox;
 import minecrafttransportsimulator.baseclasses.Point3D;
@@ -23,6 +26,7 @@ import minecrafttransportsimulator.items.components.IItemFood;
 import minecrafttransportsimulator.jsondefs.JSONItem;
 import minecrafttransportsimulator.jsondefs.JSONItem.ItemComponentType;
 import minecrafttransportsimulator.jsondefs.JSONPotionEffect;
+import minecrafttransportsimulator.jsondefs.JSONText;
 import minecrafttransportsimulator.mcinterface.AWrapperWorld;
 import minecrafttransportsimulator.mcinterface.IWrapperItemStack;
 import minecrafttransportsimulator.mcinterface.IWrapperNBT;
@@ -51,9 +55,54 @@ public class ItemItem extends AItemPack<JSONItem> implements IItemEntityInteract
     private static PartInteractable firstPartClicked;
 
     public static final String KEY_UUID_TAG = "keyUUID";
+    private static final String KEY_VEHICLE_LABEL_TAG = "keyVehicleLabel";
+    private static final String KEY_OWNER_NAME_TAG = "keyOwnerName";
+    private static final Pattern KEY_LABEL_FORMATTING = Pattern.compile("(?i)\u00a7[0-9A-FK-OR]");
 
     public ItemItem(JSONItem definition) {
         super(definition, null);
+    }
+
+    /** Returns the stack-specific name of a bound key, or null for other stacks. */
+    public String getBoundKeyName(IWrapperNBT data) {
+        return isBoundKey(data) ? LanguageSystem.ITEMNAME_BOUND_KEY.getCurrentValue() : null;
+    }
+
+    private boolean isBoundKey(IWrapperNBT data) {
+        return definition.item.type == ItemComponentType.KEY && data != null && !data.getString(KEY_UUID_TAG).isEmpty();
+    }
+
+    private static boolean updateKeyDetails(IWrapperNBT data, EntityVehicleF_Physics vehicle) {
+        String label = getKeyVehicleLabel(vehicle);
+        String owner = vehicle.getKeyOwnerName();
+        if (label.equals(data.getString(KEY_VEHICLE_LABEL_TAG)) && owner.equals(data.getString(KEY_OWNER_NAME_TAG))) {
+            return false;
+        }
+        data.setString(KEY_VEHICLE_LABEL_TAG, label);
+        data.setString(KEY_OWNER_NAME_TAG, owner);
+        return true;
+    }
+
+    private static String getKeyVehicleLabel(EntityVehicleF_Physics vehicle) {
+        String callsign = "";
+        for (Entry<JSONText, String> entry : vehicle.text.entrySet()) {
+            JSONText text = entry.getKey();
+            if (text.fieldName == null || text.variableName != null || entry.getValue() == null) {
+                continue;
+            }
+            String fieldName = text.fieldName.trim();
+            String value = KEY_LABEL_FORMATTING.matcher(entry.getValue()).replaceAll("").trim();
+            if (value.isEmpty()) {
+                continue;
+            }
+            if ("License Plate".equalsIgnoreCase(fieldName)) {
+                return value;
+            }
+            if (callsign.isEmpty() && "Callsign".equalsIgnoreCase(fieldName)) {
+                callsign = value;
+            }
+        }
+        return callsign.isEmpty() ? KEY_LABEL_FORMATTING.matcher(vehicle.cachedItem.getItemName()).replaceAll("") : callsign;
     }
 
     @Override
@@ -63,42 +112,53 @@ public class ItemItem extends AItemPack<JSONItem> implements IItemEntityInteract
 
     @Override
     public void addTooltipLines(List<String> tooltipLines, IWrapperNBT data) {
+        if (isBoundKey(data)) {
+            String label = data.getString(KEY_VEHICLE_LABEL_TAG);
+            if (!label.isEmpty()) {
+                tooltipLines.add("\u00a76" + label);
+            }
+            String owner = data.getString(KEY_OWNER_NAME_TAG);
+            if (owner.isEmpty()) {
+                owner = LanguageSystem.ITEMINFO_KEY_UNKNOWN_OWNER.getCurrentValue();
+            }
+            tooltipLines.add(String.format(LanguageSystem.ITEMINFO_KEY_OWNER.getCurrentValue(), owner));
+        }
         super.addTooltipLines(tooltipLines, data);
         switch (definition.item.type) {
             case SCANNER: {
-                tooltipLines.add(LanguageSystem.ITEMINFO_SCANNER.getCurrentValue());
+                Collections.addAll(tooltipLines, LanguageSystem.ITEMINFO_SCANNER.getCurrentValue().split("\n"));
                 break;
             }
             case WRENCH: {
-                tooltipLines.add(LanguageSystem.ITEMINFO_WRENCH.getCurrentValue());
+                Collections.addAll(tooltipLines, LanguageSystem.ITEMINFO_WRENCH.getCurrentValue().split("\n"));
                 break;
             }
             case SCREWDRIVER: {
-                tooltipLines.add(LanguageSystem.ITEMINFO_SCREWDRIVER.getCurrentValue());
+                Collections.addAll(tooltipLines, LanguageSystem.ITEMINFO_SCREWDRIVER.getCurrentValue().split("\n"));
                 break;
             }
             case PAINT_GUN: {
-                tooltipLines.add(LanguageSystem.ITEMINFO_PAINTGUN.getCurrentValue());
+                Collections.addAll(tooltipLines, LanguageSystem.ITEMINFO_PAINTGUN.getCurrentValue().split("\n"));
                 break;
             }
             case KEY: {
-                tooltipLines.add(LanguageSystem.ITEMINFO_KEY.getCurrentValue());
+                Collections.addAll(tooltipLines, LanguageSystem.ITEMINFO_KEY.getCurrentValue().split("\n"));
                 break;
             }
             case TICKET: {
-                tooltipLines.add(LanguageSystem.ITEMINFO_TICKET.getCurrentValue());
+                Collections.addAll(tooltipLines, LanguageSystem.ITEMINFO_TICKET.getCurrentValue().split("\n"));
                 break;
             }
             case FUEL_HOSE: {
-                tooltipLines.add(LanguageSystem.ITEMINFO_FUELHOSE.getCurrentValue());
+                Collections.addAll(tooltipLines, LanguageSystem.ITEMINFO_FUELHOSE.getCurrentValue().split("\n"));
                 break;
             }
             case JUMPER_CABLES: {
-                tooltipLines.add(LanguageSystem.ITEMINFO_JUMPERCABLES.getCurrentValue());
+                Collections.addAll(tooltipLines, LanguageSystem.ITEMINFO_JUMPERCABLES.getCurrentValue().split("\n"));
                 break;
             }
             case JUMPER_PACK: {
-                tooltipLines.add(LanguageSystem.ITEMINFO_JUMPERPACK.getCurrentValue());
+                Collections.addAll(tooltipLines, LanguageSystem.ITEMINFO_JUMPERPACK.getCurrentValue().split("\n"));
                 break;
             }
             case REPAIR_PACK: {
@@ -118,7 +178,7 @@ public class ItemItem extends AItemPack<JSONItem> implements IItemEntityInteract
                 break;
             }
             case Y2K_BUTTON: {
-                tooltipLines.add(LanguageSystem.ITEMINFO_Y2KBUTTON.getCurrentValue());
+                Collections.addAll(tooltipLines, LanguageSystem.ITEMINFO_Y2KBUTTON.getCurrentValue().split("\n"));
                 break;
             }
             default: //Do nothing.
@@ -209,17 +269,22 @@ public class ItemItem extends AItemPack<JSONItem> implements IItemEntityInteract
                         IWrapperNBT data = stack.getData();
                         UUID keyUUID = data != null ? data.getUUID(KEY_UUID_TAG) : null;
                         if (keyUUID == null) {
-                            if (vehicle.keyUUID != null && !player.isOP()) {
-                                player.sendPacket(new PacketPlayerChatMessage(player, LanguageSystem.INTERACT_KEY_HASKEY));
-                            } else {
-                                keyUUID = UUID.randomUUID();
-                                vehicle.keyUUID = keyUUID;
+                            boolean firstKey = vehicle.keyUUID == null;
+                            keyUUID = vehicle.bindKey(player);
+                            if (keyUUID == null) {
+                                player.sendPacket(new PacketPlayerChatMessage(player, LanguageSystem.INTERACT_KEY_OWNER_ONLY));
+                                return CallbackType.NONE;
+                            }
+                            if (data == null) {
                                 data = InterfaceManager.coreInterface.getNewNBTWrapper();
-                                data.setUUID(KEY_UUID_TAG, keyUUID);
-                                stack.setData(data);
-                                player.sendPacket(new PacketPlayerChatMessage(player, LanguageSystem.INTERACT_KEY_BIND));
+                            }
+                            data.setUUID(KEY_UUID_TAG, keyUUID);
+                            updateKeyDetails(data, vehicle);
+                            stack.setData(data);
+                            if (firstKey) {
                                 InterfaceManager.packetInterface.sendToAllClients(new PacketEntityKeyChange(vehicle, keyUUID));
                             }
+                            player.sendPacket(new PacketPlayerChatMessage(player, LanguageSystem.INTERACT_KEY_BIND));
                             return CallbackType.NONE;
                         }
 
@@ -228,6 +293,9 @@ public class ItemItem extends AItemPack<JSONItem> implements IItemEntityInteract
                         if (!keyUUID.equals(vehicle.keyUUID)) {
                             player.sendPacket(new PacketPlayerChatMessage(player, LanguageSystem.INTERACT_KEY_WRONGKEY));
                         } else {
+                            if (updateKeyDetails(data, vehicle)) {
+                                stack.setData(data);
+                            }
                             if (entity instanceof PartSeat) {
                                 //Entity clicked is a seat, don't do locking changes, instead, change seat.
                                 //Returning skip will make the seat-clicking code activate in the packet.
@@ -247,12 +315,23 @@ public class ItemItem extends AItemPack<JSONItem> implements IItemEntityInteract
                                 vehicle.toggleLock();
                                 player.sendPacket(new PacketPlayerChatMessage(player, LanguageSystem.INTERACT_KEY_LOCK));
                                 if (hitBox.definition != null) {
-                                    if (hitBox.definition.action.variable != null && entity.getOrCreateVariable(hitBox.definition.action.variable).isActive && !hitBox.definition.action.variable.startsWith("door")) {
+                                    if (hitBox.definition.action != null && hitBox.definition.action.variable != null && entity.getOrCreateVariable(hitBox.definition.action.variable).isActive && !hitBox.definition.action.variable.startsWith("door")) {
                                         return CallbackType.SKIP;
                                     }
                                 }
                             }
                         }
+                    }
+                }
+                return CallbackType.NONE;
+            }
+            case CREATIVE_LOCKPICK: {
+                if (rightClick && vehicle != null && !entity.world.isClient() && vehicle.lockedVar.isActive) {
+                    if (player.isServerOperator()) {
+                        vehicle.toggleLock();
+                        player.sendPacket(new PacketPlayerChatMessage(player, LanguageSystem.INTERACT_KEY_UNLOCK));
+                    } else {
+                        player.sendPacket(new PacketPlayerChatMessage(player, LanguageSystem.INTERACT_LOCKPICK_ADMIN_ONLY));
                     }
                 }
                 return CallbackType.NONE;

@@ -23,7 +23,9 @@ import minecrafttransportsimulator.jsondefs.JSONPotionEffect;
 import minecrafttransportsimulator.mcinterface.InterfaceManager;
 import net.minecraft.advancements.CriteriaTriggers;
 import net.minecraft.core.BlockPos;
+import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -129,6 +131,17 @@ public class BuilderItem extends Item implements IBuilderItemInterface {
         return item.getItemName();
     }
 
+    @Override
+    public Component getName(ItemStack stack) {
+        if (item instanceof ItemItem && stack.hasTag()) {
+            String name = ((ItemItem) item).getBoundKeyName(new WrapperNBT(stack.getTag()));
+            if (name != null) {
+                return Component.literal(name).withStyle(ChatFormatting.GOLD);
+            }
+        }
+        return super.getName(stack);
+    }
+
     /**
      * This is called by the main MC system to add tooltip lines to the item.
      * The ItemStack is passed-in here as it contains NBT data that may be used
@@ -145,7 +158,8 @@ public class BuilderItem extends Item implements IBuilderItemInterface {
         } else {
             item.addTooltipLines(textLines, InterfaceManager.coreInterface.getNewNBTWrapper());
         }
-        textLines.forEach(line -> tooltipLines.add(Component.literal(line)));
+        Style style = item.isFromCorePack() ? Style.EMPTY.withColor(ChatFormatting.GRAY) : Style.EMPTY;
+        textLines.forEach(line -> tooltipLines.add(Component.literal(line).setStyle(style)));
     }
 
     /**
