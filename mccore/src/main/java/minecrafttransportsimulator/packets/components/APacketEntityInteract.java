@@ -29,6 +29,10 @@ public abstract class APacketEntityInteract<MainEntityType extends AEntityA_Base
         this.entityID = readUUIDFromBuffer(buf);
     }
 
+    protected final boolean hasInteractor(IWrapperEntity interactor) {
+        return entityID.equals(interactor.getID());
+    }
+
     @Override
     public void writeToBuffer(ByteBuf buf) {
         super.writeToBuffer(buf);

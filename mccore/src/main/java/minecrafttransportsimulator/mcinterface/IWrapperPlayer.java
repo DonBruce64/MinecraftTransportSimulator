@@ -21,6 +21,9 @@ public interface IWrapperPlayer extends IWrapperEntity {
      */
     boolean isOP();
 
+    /** Returns true for a server operator or the integrated-server host. */
+    boolean isServerOperator();
+
     /**
      * Displays the passed-in chat message to the player.
      * Arguments will be substituted into the string as applicable.

@@ -22,6 +22,7 @@ import net.minecraft.entity.player.ServerPlayerEntity;
 import net.minecraft.inventory.container.SimpleNamedContainerProvider;
 import net.minecraft.inventory.container.WorkbenchContainer;
 import net.minecraft.item.Item;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.HandSide;
 import net.minecraft.util.IWorldPosCallable;
 import net.minecraft.util.math.AxisAlignedBB;
@@ -89,7 +90,13 @@ public class WrapperPlayer extends WrapperEntity implements IWrapperPlayer {
 
     @Override
     public boolean isOP() {
-        return player.getServer() == null || player.getServer().getPlayerList().getOps().get(player.getGameProfile()) != null || player.getServer().isSingleplayer();
+        return player.getServer() == null || player.getServer().isSingleplayer() || isServerOperator();
+    }
+
+    @Override
+    public boolean isServerOperator() {
+        MinecraftServer server = player.getServer();
+        return server != null && (server.getPlayerList().getOps().get(player.getGameProfile()) != null || server.isSingleplayerOwner(player.getGameProfile()));
     }
 
     @Override

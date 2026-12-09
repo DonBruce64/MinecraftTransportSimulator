@@ -44,6 +44,8 @@ import net.minecraft.util.SoundEvents;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.text.ITextComponent;
 import net.minecraft.util.text.StringTextComponent;
+import net.minecraft.util.text.Style;
+import net.minecraft.util.text.TextFormatting;
 import net.minecraft.world.World;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
@@ -114,6 +116,17 @@ public class BuilderItem extends Item implements IBuilderItemInterface {
         return item.getItemName();
     }
 
+    @Override
+    public ITextComponent getName(ItemStack stack) {
+        if (item instanceof ItemItem && stack.hasTag()) {
+            String name = ((ItemItem) item).getBoundKeyName(new WrapperNBT(stack.getTag()));
+            if (name != null) {
+                return new StringTextComponent(name).withStyle(TextFormatting.GOLD);
+            }
+        }
+        return super.getName(stack);
+    }
+
     /**
      * This is called by the main MC system to add tooltip lines to the item.
      * The ItemStack is passed-in here as it contains NBT data that may be used
@@ -131,7 +144,8 @@ public class BuilderItem extends Item implements IBuilderItemInterface {
         } else {
             item.addTooltipLines(textLines, InterfaceManager.coreInterface.getNewNBTWrapper());
         }
-        textLines.forEach(line -> tooltipLines.add(new StringTextComponent(line)));
+        Style style = item.isFromCorePack() ? Style.EMPTY.withColor(TextFormatting.GRAY) : Style.EMPTY;
+        textLines.forEach(line -> tooltipLines.add(new StringTextComponent(line).setStyle(style)));
     }
 
     /**

@@ -11,6 +11,7 @@ import minecrafttransportsimulator.jsondefs.JSONCraftingBench;
 import minecrafttransportsimulator.jsondefs.JSONPack;
 import minecrafttransportsimulator.jsondefs.JSONPart;
 import minecrafttransportsimulator.mcinterface.IWrapperNBT;
+import minecrafttransportsimulator.mcinterface.InterfaceManager;
 import minecrafttransportsimulator.packloading.PackParser;
 import minecrafttransportsimulator.systems.ConfigSystem;
 import minecrafttransportsimulator.systems.LanguageSystem.LanguageEntry;
@@ -42,6 +43,11 @@ public abstract class AItemPack<JSONDefinition extends AJSONItem> extends AItemB
     @Override
     public String getItemName() {
         return languageName.getCurrentValue();
+    }
+
+    @Override
+    public boolean isFromCorePack() {
+        return definition.packID.equals(InterfaceManager.coreModID);
     }
 
     @Override

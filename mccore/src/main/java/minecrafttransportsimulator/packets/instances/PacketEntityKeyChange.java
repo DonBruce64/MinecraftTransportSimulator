@@ -34,7 +34,9 @@ public class PacketEntityKeyChange extends APacketEntity<EntityVehicleF_Physics>
 
     @Override
     public boolean handle(AWrapperWorld world, EntityVehicleF_Physics entity) {
-        entity.keyUUID = keyUUID;
+        if (world.isClient()) {
+            entity.keyUUID = keyUUID;
+        }
         return false;
     }
 }
