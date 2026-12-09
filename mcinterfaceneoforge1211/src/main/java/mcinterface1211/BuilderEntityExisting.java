@@ -79,9 +79,8 @@ public class BuilderEntityExisting extends ABuilderEntityBase {
     public void baseTick() {
         super.baseTick();
 
-        if (entity != null && !entity.isValid && level().isClientSide && FlashbackCompat.isReplayClient()
-                && !isRemoved()) {
-            CompoundTag cached = FlashbackCompat.DATA.get(getUUID());
+        if (entity != null && !entity.isValid && level().isClientSide && FlashbackCompatClient.isReplayActive()) {
+            CompoundTag cached = FlashbackCompatClient.DATA.get(getUUID());
             if (cached != null) {
                 entity = null;
                 loadedFromSavedNBT = false;
@@ -154,11 +153,11 @@ public class BuilderEntityExisting extends ABuilderEntityBase {
                     }
                     loadedFromSavedNBT = true;
                     lastLoadedNBT = null;
-                    if (level().isClientSide && FlashbackCompat.isReplayClient()) {
-                        FlashbackCompat.BUILDERS_UUID.put(entity.uniqueUUID, getUUID());
-                        FlashbackCompat.BUILDERS_ID.put(entity.uniqueUUID, getId());
-                        FlashbackCompat.applyCachedTransform(entity.uniqueUUID, entity);
-                        FlashbackCompat.applyQueuedPackets(getUUID(), entity);
+                    if (level().isClientSide && FlashbackCompatClient.isReplayActive()) {
+                        FlashbackCompatClient.BUILDERS_UUID.put(entity.uniqueUUID, getUUID());
+                        FlashbackCompatClient.BUILDERS_ID.put(entity.uniqueUUID, getId());
+                        FlashbackCompatClient.applyCachedTransform(entity.uniqueUUID, entity);
+                        FlashbackCompatClient.applyQueuedPackets(getUUID(), entity);
                         try {
                             entity.update();
                         } catch (Exception ignored) {}
@@ -195,13 +194,14 @@ public class BuilderEntityExisting extends ABuilderEntityBase {
     }
 
     private static float yawOf(RotationMatrix rotationMatrix) {
-        Point3D heading = new Point3D(0, 0, 0.0001).rotate(rotationMatrix);
+        Point3D heading = new Point3D(0, 0, 1).rotate(rotationMatrix);
         return (float) Math.toDegrees(Math.atan2(-heading.x, heading.z));
     }
 
     private static float pitchOf(RotationMatrix rotationMatrix) {
-        Point3D heading = new Point3D(0, 0, 0.0001).rotate(rotationMatrix);
-        return (float) Math.toDegrees(-Math.asin(Math.clamp(heading.y, -1D, 1D)));
+        Point3D heading = new Point3D(0, 0, 1).rotate(rotationMatrix);
+        double horizontal = Math.sqrt(heading.x * heading.x + heading.z * heading.z);
+        return (float) Math.toDegrees(Math.atan2(-heading.y, horizontal));
     }
 
     @Override

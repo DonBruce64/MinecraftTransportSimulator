@@ -46,17 +46,18 @@ public class PacketReplayTransform extends APacketBase {
 
     @Override
     public void handle(AWrapperWorld world) {
-        if (!FlashbackCompat.isReplayClient()) {
+        if (!FlashbackCompat.isReplayWorld(world)) {
             return;
         }
-        FlashbackCompat.TRANSFORMS.put(entityUUID, new Point3D[]{
+        FlashbackCompatClient.TRANSFORMS.put(entityUUID, new Point3D[]{
                 position,
                 angles,
                 new Point3D(velocity, 0, 0)
         });
         AEntityB_Existing entity = world.getEntity(entityUUID);
+        WrapperWorld wrapperWorld = (WrapperWorld) world;
         if (entity instanceof EntityVehicleF_Physics) {
-            ((EntityVehicleF_Physics) entity).setReplayTransform(position, angles, velocity, motion, FlashbackCompat.isFrozen());
+            ((EntityVehicleF_Physics) entity).setReplayTransform(position, angles, velocity, motion, wrapperWorld.world.tickRateManager().isFrozen());
         }
     }
 }

@@ -1,6 +1,6 @@
 package mcinterface1211.mixin.flashback;
 
-import mcinterface1211.FlashbackCompat;
+import mcinterface1211.FlashbackCompatClient;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import org.spongepowered.asm.mixin.Mixin;
@@ -19,6 +19,6 @@ public class FlashbackRecorderMixin {
             require = 0
     )
     private void mts$writeCustomSnapshot(Consumer<Packet<? super ClientGamePacketListener>> consumer, CallbackInfo ci) {
-        FlashbackCompat.writeCustomSnapshot(consumer);
+        FlashbackCompatClient.writeCustomSnapshot(consumer);
     }
 }

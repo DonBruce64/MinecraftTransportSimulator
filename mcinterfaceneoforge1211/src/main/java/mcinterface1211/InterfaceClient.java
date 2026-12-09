@@ -3,6 +3,7 @@ package mcinterface1211;
 import java.util.*;
 import java.util.Map.Entry;
 
+import net.minecraft.world.level.Level;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
 
@@ -114,12 +115,12 @@ public class InterfaceClient implements IInterfaceClient {
 
     @Override
     public boolean isReplayPlayback() {
-        return FlashbackCompat.isReplayClient();
+        return FlashbackCompatClient.isReplayActive();
     }
 
     @Override
     public void queueReplayPacket(UUID target, APacketBase packet) {
-        FlashbackCompat.queuePacket(target, packet);
+        FlashbackCompatClient.queuePacket(target, packet);
     }
 
     @Override
@@ -385,7 +386,7 @@ public class InterfaceClient implements IInterfaceClient {
                 //Need to update world brightness since sky darken isn't calculated normally on clients.
                 ((WrapperWorld) world).world.updateSkyBrightness();
 
-                if (!FlashbackCompat.shouldSkipWorldTick(world)) {
+                if (!FlashbackCompatClient.shouldSkipWorldTick(world)) {
                     world.tickAll(true);
                 }
                     
@@ -407,9 +408,9 @@ public class InterfaceClient implements IInterfaceClient {
         if (!InterfaceManager.clientInterface.isGamePaused() && player != null) {
             AWrapperWorld world = InterfaceManager.clientInterface.getClientWorld();
             if (world != null) {
-                if (!FlashbackCompat.shouldSkipWorldTick(world)) {
+                if (!FlashbackCompatClient.shouldSkipWorldTick(world)) {
                     world.tickAll(false);
-                    FlashbackCompat.onClientTickPost(world);
+                    FlashbackCompatClient.onClientTickPost(world);
                 }
                     
                 //Handle camera requests.

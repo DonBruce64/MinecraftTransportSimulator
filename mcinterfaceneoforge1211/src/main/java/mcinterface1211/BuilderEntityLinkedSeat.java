@@ -1,7 +1,6 @@
 package mcinterface1211;
 
 import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 
 import minecrafttransportsimulator.entities.components.AEntityB_Existing;
@@ -148,7 +147,7 @@ public class BuilderEntityLinkedSeat extends ABuilderEntityBase {
                     entity.rider.getYawDelta();
                     entity.rider.getPitchDelta();
                 }
-            } else if (FlashbackCompat.isReplayServerLevel(level())) {
+            } else if (FlashbackCompat.isReplayLevel(level())) {
                 pCallback.accept(pPassenger, this.getX(), this.getY(), this.getZ());
             }
         }

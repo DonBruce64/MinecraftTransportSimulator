@@ -1,6 +1,7 @@
 package mcinterface1211.mixin.flashback;
 
 import mcinterface1211.FlashbackCompat;
+import mcinterface1211.FlashbackCompatClient;
 import mcinterface1211.FlashbackCompatUI;
 import net.minecraft.world.phys.HitResult;
 import org.spongepowered.asm.mixin.Mixin;
@@ -33,7 +34,7 @@ public class FlashbackReplayUIMixin {
     @Inject(method = "getLookTarget", at = @At("RETURN"), cancellable = true, remap = false, require = 0)
     private static void mts$getLookTargetReturn(CallbackInfoReturnable<HitResult> cir) {
         FlashbackCompat.pickingActive = false;
-        HitResult hit = FlashbackCompat.pickVehicle(cir.getReturnValue());
+        HitResult hit = FlashbackCompatClient.pickVehicle(cir.getReturnValue());
         if (hit != null) {
             cir.setReturnValue(hit);
         }

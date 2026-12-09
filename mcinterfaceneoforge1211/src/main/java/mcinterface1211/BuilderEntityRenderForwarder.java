@@ -37,9 +37,9 @@ public class BuilderEntityRenderForwarder extends ABuilderEntityBase {
     @Override
     public void baseTick() {
         super.baseTick();
-        if (level().isClientSide && FlashbackCompat.isReplayClient()) {
+        if (level().isClientSide && FlashbackCompatClient.isReplayActive()) {
             //Set the Render Forwarder only for the Replay Viewer
-            if (!FlashbackCompat.isLocalRenderForwarder(this)) {
+            if (!FlashbackCompatClient.isLocalRenderForwarder(this)) {
                 discard();
             }
             return;

@@ -56,11 +56,8 @@ public class WrapperAABBCollective extends AABB {
 
     @Override
     public boolean intersects(double otherMinX, double otherMinY, double otherMinZ, double otherMaxX, double otherMaxY, double otherMaxZ) {
-        if (FlashbackCompat.pickingActive) {
-            return false;
-        }
         //CHeck super first, as that's the encompassing box.
-        if (super.intersects(otherMinX, otherMinY, otherMinZ, otherMaxX, otherMaxY, otherMaxZ)) {
+        if (!FlashbackCompat.pickingActive && super.intersects(otherMinX, otherMinY, otherMinZ, otherMaxX, otherMaxY, otherMaxZ)) {
             for (BoundingBox testBox : getBoxes()) {
                 if (otherMaxX > testBox.globalCenter.x - testBox.widthRadius && otherMinX < testBox.globalCenter.x + testBox.widthRadius && otherMaxY > testBox.globalCenter.y - testBox.heightRadius && otherMinY < testBox.globalCenter.y + testBox.heightRadius && otherMaxZ > testBox.globalCenter.z - testBox.depthRadius && otherMinZ < testBox.globalCenter.z + testBox.depthRadius) {
                     return true;
@@ -72,10 +69,7 @@ public class WrapperAABBCollective extends AABB {
 
     @Override
     public boolean contains(Vec3 vec) {
-        if (FlashbackCompat.pickingActive) {
-            return false;
-        }
-        return this.intersects(vec.x, vec.y, vec.z, vec.x, vec.y, vec.z);
+        return !FlashbackCompat.pickingActive && this.intersects(vec.x, vec.y, vec.z, vec.x, vec.y, vec.z);
     }
 
     @Override

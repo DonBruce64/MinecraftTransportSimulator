@@ -158,13 +158,13 @@ public class InterfaceSound implements IInterfaceSound {
             }
 
             if (state == AL10.AL_PLAYING) {
-                if (sound.stopSound || FlashbackCompat.isReplayFrozen()) {
+                if (sound.stopSound || FlashbackCompatClient.isLevelFrozen()) {
                     AL10.alSourceStop(sound.sourceIndex);
                 } else {
                     //Update position and volume, and block rolloff.
                     sound.updatePosition();
                     AL10.alSource3f(sound.sourceIndex, AL10.AL_POSITION, (float) sound.position.x, (float) sound.position.y, (float) sound.position.z);
-                    boolean replayMuted = FlashbackCompat.isVehicleMuted(sound.entity);
+                    boolean replayMuted = FlashbackCompatClient.isVehicleMuted(sound.entity);
                     if (sound.radio == null) {
                         AL10.alSourcef(sound.sourceIndex, AL10.AL_GAIN, replayMuted ? 0F : sound.volume * ConfigSystem.client.controlSettings.soundVolume.value);
                     } else {

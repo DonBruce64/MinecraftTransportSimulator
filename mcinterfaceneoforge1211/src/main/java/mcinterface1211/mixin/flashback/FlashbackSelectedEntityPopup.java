@@ -1,6 +1,6 @@
 package mcinterface1211.mixin.flashback;
 
-import mcinterface1211.FlashbackCompat;
+import mcinterface1211.FlashbackCompatClient;
 import mcinterface1211.FlashbackCompatUI;
 import net.minecraft.world.entity.Entity;
 import org.spongepowered.asm.mixin.Mixin;
@@ -18,7 +18,7 @@ public class FlashbackSelectedEntityPopup {
             require = 0
     )
     private static void mts$renderHead(Entity entity, @Coerce Object editorState, CallbackInfo ci) {
-        FlashbackCompat.markSelected(entity);
+        FlashbackCompatClient.markSelected(entity);
     }
 
     @Inject(

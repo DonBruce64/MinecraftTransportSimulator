@@ -48,7 +48,7 @@ public class PacketReplayEngines extends APacketBase {
 
     @Override
     public void handle(AWrapperWorld world) {
-        if (!FlashbackCompat.isReplayClient()) {
+        if (!FlashbackCompat.isReplayWorld(world)) {
             return;
         }
         for (int i = 0; i < uuids.size(); ++i) {

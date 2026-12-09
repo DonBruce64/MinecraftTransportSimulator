@@ -221,7 +221,7 @@ public class InterfaceRender implements IInterfaceRender {
     
     @Override
     public void renderVertices(RenderableData data, boolean changedSinceLastRender) {
-        final boolean isGhost = FlashbackCompat.ghostPass && !data.vertexObject.isLines;
+        final boolean isGhost = FlashbackCompatClient.ghostPass && !data.vertexObject.isLines;
 
         matrixStack.pushPose();
         Matrix4f matrix4f = convertMatrix4f(data.transform);
@@ -354,17 +354,17 @@ public class InterfaceRender implements IInterfaceRender {
             //The Slow mode draws its vertices here, without buffers: dynamic light shadows copy them as they go.
             DynamicLightShadowAtlas.setCapturing(captureBodies && ConfigSystem.client.renderingSettings.renderingMode.value == 2);
             for (AEntityC_Renderable entity : allEntities) {
-                if (FlashbackCompat.isVehicleHidden(entity)) {
+                if (FlashbackCompatClient.isVehicleHidden(entity)) {
                     continue;
                 }
                 matrixStack.pushPose();
                 matrixStack.translate(entity.position.x - renderCameraOffset.x, entity.position.y - renderCameraOffset.y, entity.position.z - renderCameraOffset.z);
-                if (FlashbackCompat.isGhost(entity)) {
-                    FlashbackCompat.ghostPass = true;
+                if (FlashbackCompatClient.isGhost(entity)) {
+                    FlashbackCompatClient.ghostPass = true;
                     try {
                         entity.render(blendingEnabled, partialTicks);
                     } finally {
-                        FlashbackCompat.ghostPass = false;
+                        FlashbackCompatClient.ghostPass = false;
                     }
                 } else {
                     entity.render(blendingEnabled, partialTicks);

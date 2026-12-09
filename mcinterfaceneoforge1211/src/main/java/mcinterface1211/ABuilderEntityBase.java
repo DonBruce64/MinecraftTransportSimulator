@@ -90,8 +90,8 @@ public abstract class ABuilderEntityBase extends Entity {
             //entities on the client.  By waiting for an update, we will know we're valid.
             //I'm looking at YOU: The One Probe!
             if (needDataFromServer) {
-                if (FlashbackCompat.isReplayClient()) {
-                    CompoundTag cached = FlashbackCompat.DATA.get(getUUID());
+                if (FlashbackCompat.isReplayLevel(level())) {
+                    CompoundTag cached = FlashbackCompatClient.DATA.get(getUUID());
                     if (cached != null) {
                         lastLoadedNBT = cached.copy();
                         loadFromSavedNBT = true;

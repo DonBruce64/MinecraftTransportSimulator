@@ -49,8 +49,8 @@ public class FlashbackCompatUI {
     }
 
     public static void renderVisualsWorld() {
-        if (FlashbackImGui.ready() && FlashbackImGui.checkbox(I18n.get("mts.flashback.visuals.world.render_iv"), FlashbackCompat.renderVehicles)) {
-            FlashbackCompat.renderVehicles = !FlashbackCompat.renderVehicles;
+        if (FlashbackImGui.ready() && FlashbackImGui.checkbox(I18n.get("mts.flashback.visuals.world.render_iv"), FlashbackCompatClient.renderVehicles)) {
+            FlashbackCompatClient.renderVehicles = !FlashbackCompatClient.renderVehicles;
         }
     }
 
@@ -82,12 +82,12 @@ public class FlashbackCompatUI {
             if (FlashbackImGui.button(I18n.get("mts.flashback.copy_uuid_vehicle"))) {
                 Minecraft.getInstance().keyboardHandler.setClipboard(vehicleUUID.toString());
             }
-            boolean isMuted = FlashbackCompat.MUTED.contains(vehicleUUID);
+            boolean isMuted = FlashbackCompatClient.MUTED.contains(vehicleUUID);
             if (FlashbackImGui.button(I18n.get(isMuted ? "mts.flashback.unmute_vehicle" : "mts.flashback.mute_vehicle"))) {
                 if (isMuted) {
-                    FlashbackCompat.MUTED.remove(vehicleUUID);
+                    FlashbackCompatClient.MUTED.remove(vehicleUUID);
                 } else {
-                    FlashbackCompat.MUTED.add(vehicleUUID);
+                    FlashbackCompatClient.MUTED.add(vehicleUUID);
                 }
             }
         }
@@ -136,7 +136,7 @@ public class FlashbackCompatUI {
                 return;
             }
             if (!lastSearch.isEmpty()) {
-                UUID builderUUID = FlashbackCompat.BUILDERS_UUID.get(vehicle.uniqueUUID);
+                UUID builderUUID = FlashbackCompatClient.BUILDERS_UUID.get(vehicle.uniqueUUID);
                 List<String> ridersInVehicle = riders.get(vehicle.uniqueUUID);
                 String searchString = (
                         vehicleTitle(vehicle)
@@ -162,7 +162,7 @@ public class FlashbackCompatUI {
 
     public static void renderVehicleList() {
         Set<String> openedWindows = openedWindows();
-        if (!openedWindows.contains(VEHICLE_LIST_ID) || !FlashbackCompat.isReplayClient() || !FlashbackImGui.ready()) {
+        if (!openedWindows.contains(VEHICLE_LIST_ID) || !FlashbackImGui.ready()) {
             return;
         }
         Minecraft mc = Minecraft.getInstance();
@@ -201,7 +201,7 @@ public class FlashbackCompatUI {
                     FlashbackImGui.pushID(i);
                     EntityVehicleF_Physics vehicle = searchedVehicles.get(i);
 
-                    UUID builderUUID = FlashbackCompat.BUILDERS_UUID.get(vehicle.uniqueUUID);
+                    UUID builderUUID = FlashbackCompatClient.BUILDERS_UUID.get(vehicle.uniqueUUID);
                     int distance = (int) Math.sqrt(cam.distanceToSqr(vehicle.position.x, vehicle.position.y, vehicle.position.z));
                     FlashbackImGui.text(vehicleTitle(vehicle) + " (" + vehicleName(vehicle) + ") " + " (" + distance + "m)");
                     FlashbackImGui.text("V: " + vehicle.uniqueUUID + (builderUUID != null ? " [E: " + builderUUID + "]" : ""));
@@ -222,13 +222,13 @@ public class FlashbackCompatUI {
                         lastSearchUpdate = currentTime;
                     }
                     FlashbackImGui.sameLine();
-                    if (FlashbackCompat.isVehicleMarkedHidden(vehicle)) {
+                    if (FlashbackCompatClient.isVehicleMarkedHidden(vehicle)) {
                         if (FlashbackImGui.button(I18n.get("flashback.show"))) {
-                            FlashbackCompat.markHidden(vehicle.uniqueUUID, false);
+                            FlashbackCompatClient.markHidden(vehicle.uniqueUUID, false);
                             lastSearchUpdate = currentTime;
                         }
                     } else if (FlashbackImGui.button(I18n.get("flashback.hide"))) {
-                        FlashbackCompat.markHidden(vehicle.uniqueUUID, true);
+                        FlashbackCompatClient.markHidden(vehicle.uniqueUUID, true);
                         lastSearchUpdate = currentTime;
                     }
                     FlashbackImGui.sameLine();
