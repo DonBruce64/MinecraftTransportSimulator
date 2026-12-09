@@ -39,6 +39,7 @@ import minecrafttransportsimulator.baseclasses.TransformationMatrix;
 import minecrafttransportsimulator.entities.components.AEntityC_Renderable;
 import minecrafttransportsimulator.entities.components.AEntityE_Interactable;
 import minecrafttransportsimulator.entities.instances.APart;
+import minecrafttransportsimulator.entities.instances.EntityPlayerGun;
 import minecrafttransportsimulator.guis.components.AGUIBase;
 import minecrafttransportsimulator.guis.components.GUIComponentItem;
 import minecrafttransportsimulator.mcinterface.AWrapperWorld;
@@ -380,7 +381,8 @@ public class InterfaceRender implements IInterfaceRender {
 
     private static boolean shouldRender(AEntityC_Renderable entity) {
         AEntityC_Renderable cullEntity = entity instanceof APart ? ((APart) entity).masterEntity : entity;
-        if (!(cullEntity instanceof AEntityE_Interactable<?>)) {
+        //Player gun containers leave their collision bounds at the world origin.
+        if (cullEntity instanceof EntityPlayerGun || !(cullEntity instanceof AEntityE_Interactable<?>)) {
             return true;
         }
         BoundingBox box = ((AEntityE_Interactable<?>) cullEntity).encompassingBox;
