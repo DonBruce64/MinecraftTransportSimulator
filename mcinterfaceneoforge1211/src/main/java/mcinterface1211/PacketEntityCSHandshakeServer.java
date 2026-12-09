@@ -46,6 +46,11 @@ public class PacketEntityCSHandshakeServer extends APacketBase {
 
     @Override
     public void handle(AWrapperWorld world) {
+        if (FlashbackCompat.isReplayWorld(world) && !builderID.contains(",")) {
+            UUID id = UUID.fromString(builderID);
+            FlashbackCompatClient.DATA.put(id, ((WrapperNBT) data).tag.copy());
+            FlashbackCompatClient.markDataArrived(id);
+        }
         if (builderID.contains(",")) {
             String[] stringPos = builderID.split(",");
             BuilderTileEntity tile = (BuilderTileEntity) ((WrapperWorld) world).world.getBlockEntity(BlockPos.containing(Integer.parseInt(stringPos[0]), Integer.parseInt(stringPos[1]), Integer.parseInt(stringPos[2])));
