@@ -26,6 +26,8 @@ import minecrafttransportsimulator.jsondefs.JSONCollisionGroup.CollisionType;
 import minecrafttransportsimulator.mcinterface.AWrapperWorld;
 import minecrafttransportsimulator.mcinterface.IWrapperEntity;
 import minecrafttransportsimulator.mcinterface.IWrapperNBT;
+import minecrafttransportsimulator.systems.CameraSystem;
+import minecrafttransportsimulator.systems.summoning.VehicleSummonManager;
 import minecrafttransportsimulator.mcinterface.InterfaceManager;
 import minecrafttransportsimulator.rendering.RenderableModelObject;
 import minecrafttransportsimulator.systems.CameraSystem;
@@ -217,9 +219,10 @@ public abstract class EntityManager {
                 }
             });
 
-            //Tick lingering explosion effects on the server.
+            //Tick lingering explosion effects and vehicle summons on the server.
             if (!world.isClient()) {
                 Explosion.tickLingeringExplosions(world);
+                VehicleSummonManager.tickWorld(world);
             }
 
             //Do hotload operations.
@@ -490,6 +493,9 @@ public abstract class EntityManager {
     }
 
     public void onUnload() {
+        if (!getWorld().isClient()) {
+            VehicleSummonManager.onWorldUnload(getWorld());
+        }
         allEntities.forEach(entity -> entity.remove());
         if (getWorld().isClient()) {
             CameraSystem.resetCameraProperties();
