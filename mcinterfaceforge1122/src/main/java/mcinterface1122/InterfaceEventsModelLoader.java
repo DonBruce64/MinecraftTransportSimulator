@@ -18,6 +18,7 @@ import minecrafttransportsimulator.baseclasses.BoundingBox;
 import minecrafttransportsimulator.baseclasses.Point3D;
 import minecrafttransportsimulator.entities.components.AEntityE_Interactable;
 import minecrafttransportsimulator.entities.instances.APart;
+import minecrafttransportsimulator.entities.instances.EntityPlayerGun;
 import minecrafttransportsimulator.rendering.dynamiclight.DynamicLightSystem;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.util.math.AxisAlignedBB;
@@ -87,7 +88,8 @@ public class InterfaceEventsModelLoader {
 
             private boolean shouldRenderEntity(AEntityC_Renderable entity) {
                 AEntityC_Renderable cullEntity = entity instanceof APart ? ((APart) entity).masterEntity : entity;
-                if (!(cullEntity instanceof AEntityE_Interactable<?>)) {
+                //Player gun containers leave their collision bounds at the world origin.
+                if (cullEntity instanceof EntityPlayerGun || !(cullEntity instanceof AEntityE_Interactable<?>)) {
                     return true;
                 }
                 BoundingBox box = ((AEntityE_Interactable<?>) cullEntity).encompassingBox;
