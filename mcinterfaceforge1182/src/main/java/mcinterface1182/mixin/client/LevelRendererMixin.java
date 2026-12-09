@@ -46,6 +46,7 @@ public abstract class LevelRendererMixin {
     public void inject_renderLevelDataGetter(PoseStack pMatrixStack, float pPartialTicks, long pFinishTimeNano, boolean pDrawBlockOutline, Camera pCamera, GameRenderer pGameRenderer, LightTexture pLightmap, Matrix4f pProjection, CallbackInfo ci) {
         InterfaceRender.projectionMatrix = pProjection;
         InterfaceClient.captureWorldProjection(pCamera, pMatrixStack.last().pose(), pProjection);
+        InterfaceRender.cullingFrustum = cullingFrustum;
         InterfaceRender.startDynamicLightFrame();
     }
 

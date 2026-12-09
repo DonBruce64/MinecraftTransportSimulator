@@ -50,6 +50,7 @@ public abstract class LevelRendererMixin {
         InterfaceRender.projectionMatrix = pProjection;
         InterfaceRender.viewMatrix = new Matrix4f(pModelViewMatrix);
         InterfaceClient.captureWorldProjection(pCamera, pModelViewMatrix, pProjection);
+        InterfaceRender.cullingFrustum = cullingFrustum;
         InterfaceRender.startDynamicLightFrame();
     }
 
