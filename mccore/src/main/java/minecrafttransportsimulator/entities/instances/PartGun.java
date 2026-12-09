@@ -136,6 +136,11 @@ public class PartGun extends APart {
     private Point3D controllerRelativeLookVector = new Point3D();
     public IWrapperEntity entityTarget;
     public PartEngine engineTarget;
+    //Display contacts from the local player's most recent acquisition scan.
+    public final List<EntityVehicleF_Physics> trackingVehicleContacts = new ArrayList<>();
+    public final List<IWrapperEntity> trackingEntityContacts = new ArrayList<>();
+    private final Point3D trackingConeEnd = new Point3D();
+    private boolean trackingConeVisible;
     public Point3D targetPosition;
     public EntityBullet currentBullet;
     public final Set<EntityBullet> activeManualBullets = new HashSet<>();
@@ -326,6 +331,9 @@ public class PartGun extends APart {
         cameraControlActiveThisTick = false;
         firedThisTick = false;
         isRunningInCoaxialMode = false;
+        trackingVehicleContacts.clear();
+        trackingEntityContacts.clear();
+        trackingConeVisible = false;
         prevInternalOrientation.set(internalOrientation);
         updateCoaxialReferenceOrientation();
         if (placementDefinition.isCoAxial && partOn instanceof PartGun) {
@@ -940,25 +948,41 @@ public class PartGun extends APart {
 
                 //If we have a start point, it means we're a cone-based target system and need to find a target.
                 if (startPoint != null) {
+                    double lockRange = searchVector.length();
+                    //Only the local HUD needs contacts beyond the current nearest candidate.
+                    boolean showContacts = lockRange > 0 && coneAngle > 0 && !isRunningInCoaxialMode
+                            && world.isClient() && controller.equals(InterfaceManager.clientInterface.getClientPlayer())
+                            && ConfigSystem.client.renderingSettings.gunCrosshair.value
+                            && !InterfaceManager.clientInterface.isGUIHidden() && !InterfaceManager.clientInterface.isChatOpen();
+                    if (showContacts) {
+                        trackingConeEnd.set(startPoint).add(searchVector);
+                        trackingConeVisible = true;
+                    }
+
                     //First check for hard targets, since those are more dangerous.
                     if (definition.gun.targetType == TargetType.ALL || definition.gun.targetType == TargetType.HARD || definition.gun.targetType == TargetType.AIRCRAFT || definition.gun.targetType == TargetType.GROUND) {
                         normalizedConeVector.set(searchVector).normalize();
                         EntityVehicleF_Physics vehicleTarget = null;
-                        double smallestDistance = searchVector.length();
+                        double smallestDistance = lockRange;
                         for (EntityVehicleF_Physics vehicle : world.getEntitiesOfType(EntityVehicleF_Physics.class)) {
                             //Make sure we don't lock-on to our own vehicle.  Also, ensure if we want aircraft, or ground, we only get those.
                             if (vehicle != vehicleOn && (definition.gun.targetType != TargetType.AIRCRAFT || vehicle.definition.motorized.isAircraft) && (definition.gun.targetType != TargetType.GROUND || !vehicle.definition.motorized.isAircraft)) {
                                 //Check range and cone before the raycast.  The raycast loads every chunk it passes through,
                                 //so casting it to out-of-range vehicles force-loads chunks across the world every tick.
                                 double entityDistance = vehicle.position.distanceTo(startPoint);
-                                if (entityDistance < smallestDistance) {
+                                if (entityDistance < (showContacts ? lockRange : smallestDistance)) {
                                     normalizedEntityVector.set(vehicle.position).subtract(startPoint).normalize();
                                     double targetAngle = Math.abs(Math.toDegrees(Math.acos(normalizedConeVector.dotProduct(normalizedEntityVector, false))));
                                     if (targetAngle < coneAngle) {
                                         targetVector.set(vehicle.position).subtract(startPoint);
                                         if (world.getBlockHit(startPoint, targetVector) == null) {
-                                            smallestDistance = entityDistance;
-                                            vehicleTarget = vehicle;
+                                            if (showContacts && !vehicle.outOfHealth && vehicle.parts.stream().anyMatch(PartEngine.class::isInstance)) {
+                                                trackingVehicleContacts.add(vehicle);
+                                            }
+                                            if (entityDistance < smallestDistance) {
+                                                smallestDistance = entityDistance;
+                                                vehicleTarget = vehicle;
+                                            }
                                         }
                                     }
                                 }
@@ -976,23 +1000,29 @@ public class PartGun extends APart {
                         }
                     }
 
-                    //If we didn't find a hard vehicle target, try and get a soft one.
-                    if (engineTarget == null && definition.gun.targetType == TargetType.ALL || definition.gun.targetType == TargetType.SOFT) {
+                    //Display soft contacts for ALL guns even while a hard target has priority.
+                    boolean selectSoftTarget = engineTarget == null;
+                    if ((definition.gun.targetType == TargetType.ALL && (selectSoftTarget || showContacts)) || definition.gun.targetType == TargetType.SOFT) {
                         normalizedConeVector.set(searchVector).normalize();
-                        double smallestDistance = searchVector.length();
-                        BoundingBox searchBox = new BoundingBox(position, smallestDistance, smallestDistance, smallestDistance);
+                        double smallestDistance = lockRange;
+                        BoundingBox searchBox = new BoundingBox(position, lockRange, lockRange, lockRange);
                         for (IWrapperEntity entity : world.getEntitiesWithin(searchBox)) {
                             if (entity.isValid() && entity != controller) {
                                 //Check range and cone before the raycast, as with vehicles above.
                                 double entityDistance = entity.getPosition().distanceTo(startPoint);
-                                if (entityDistance < smallestDistance) {
+                                if (entityDistance < (showContacts ? lockRange : smallestDistance)) {
                                     normalizedEntityVector.set(entity.getPosition()).subtract(startPoint).normalize();
                                     double targetAngle = Math.abs(Math.toDegrees(Math.acos(normalizedConeVector.dotProduct(normalizedEntityVector, false))));
                                     if (targetAngle < coneAngle) {
                                         targetVector.set(entity.getPosition()).subtract(startPoint);
                                         if (world.getBlockHit(startPoint, targetVector) == null) {
-                                            smallestDistance = entityDistance;
-                                            entityTarget = entity;
+                                            if (showContacts) {
+                                                trackingEntityContacts.add(entity);
+                                            }
+                                            if (selectSoftTarget && entityDistance < smallestDistance) {
+                                                smallestDistance = entityDistance;
+                                                entityTarget = entity;
+                                            }
                                         }
                                     }
                                 }
@@ -1556,6 +1586,11 @@ public class PartGun extends APart {
             return definition.gun.muzzleGroups.get(currentMuzzleGroupIndex).muzzles.get(0);
         }
         return null;
+    }
+
+    /** Returns the end of the last acquisition cone for the local player's HUD. */
+    public Point3D getTrackingConeEnd() {
+        return trackingConeVisible ? trackingConeEnd : null;
     }
 
     public double getLeadAngleY() {

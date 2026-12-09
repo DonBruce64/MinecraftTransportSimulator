@@ -27,6 +27,7 @@ import minecrafttransportsimulator.guis.components.GUIComponentCrosshair;
 import minecrafttransportsimulator.guis.components.GUIComponentLabel;
 import minecrafttransportsimulator.guis.components.GUIComponentPartSlotMarkers;
 import minecrafttransportsimulator.guis.components.GUIComponentPartSlotScanner;
+import minecrafttransportsimulator.guis.components.GUIComponentTargetingHUD;
 import minecrafttransportsimulator.jsondefs.JSONCollisionGroup.CollisionType;
 import minecrafttransportsimulator.jsondefs.JSONMuzzle;
 import minecrafttransportsimulator.mcinterface.AWrapperWorld;
@@ -50,6 +51,7 @@ public class GUIOverlay extends AGUIBase {
     private GUIComponentLabel gunLabel;
     private GUIComponentPartSlotScanner scannerPreview;
     private GUIComponentCrosshair aimingCrosshair;
+    private GUIComponentTargetingHUD targetingHUD;
     private GUIComponentAimReticle aimReticle;
     private EntityInteractResult lastInteractResult;
     private AEntityE_Interactable<?> lastCollisionGroupHoverEntity;
@@ -77,6 +79,7 @@ public class GUIOverlay extends AGUIBase {
         addComponent(aimingCrosshair = new GUIComponentCrosshair(screenWidth / 2, screenHeight / 2));
         aimingCrosshair.visible = false;
         aimingCrosshair.ignoreGUILightingState = true;
+        addComponent(targetingHUD = new GUIComponentTargetingHUD(screenWidth, screenHeight));
         scannerPreview = new GUIComponentPartSlotScanner();
         addComponent(new GUIComponentPartSlotMarkers(scannerPreview));
         addComponent(scannerPreview);
@@ -92,9 +95,10 @@ public class GUIOverlay extends AGUIBase {
         aimingCrosshair.visible = false;
         aimingCrosshair.pendingImpactPoint = null;
         aimingCrosshair.vehicleRef = null;
+        List<PartGun> activeGunGroup = null;
+        int soloGunIndex = -1;
         if (!InterfaceManager.clientInterface.isChatOpen()) {
             EntityPlayerGun playerGun = EntityPlayerGun.playerClientGuns.get(player.getID());
-            List<PartGun> activeGunGroup = null;
             if (playerGun != null && playerGun.activeGun != null) {
                 gunLabel.visible = true;
                 gunLabel.text = "Gun:" + playerGun.activeGun.cachedItem.getItemName() + " Loaded:" + playerGun.activeGun.getBulletText();
@@ -109,6 +113,7 @@ public class GUIOverlay extends AGUIBase {
                         if (seat.activeGunItem != null) {
                             gunLabel.text += seat.activeGunItem.getItemName();
                             if (seat.activeGunItem.definition.gun.fireSolo) {
+                                soloGunIndex = seat.gunIndex;
                                 gunLabel.text += " [" + (seat.gunIndex + 1) + "]";
                             }
                             List<PartGun> gunGroup = seat.gunGroups.get(seat.activeGunItem);
@@ -127,6 +132,8 @@ public class GUIOverlay extends AGUIBase {
                 updateAimingCrosshair(activeGunGroup, player.getWorld());
             }
         }
+
+        targetingHUD.setGunGroup(ConfigSystem.client.renderingSettings.gunCrosshair.value ? activeGunGroup : null, soloGunIndex);
 
         Point3D startPosition = player.getEyePosition();
         Point3D endPosition = player.getLineOfSight(10).add(startPosition);
