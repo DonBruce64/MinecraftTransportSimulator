@@ -204,9 +204,10 @@ public class RenderableModelObject {
 
     /**
      * Renders this object, applying any transforms that need to happen.  This method also
-     * renders any objects that depend on this object's transforms after rendering.
+     * renders any objects that depend on this object's transforms after rendering. Returns true
+     * if visible light effects should be drawn after the blended surfaces.
      */
-    public void render(AEntityD_Definable<?> entity, TransformationMatrix transform, boolean blendingEnabled, float partialTicks) {
+    public boolean render(AEntityD_Definable<?> entity, TransformationMatrix transform, boolean blendingEnabled, float partialTicks) {
         //Do pre-render checks based on the object we are rendering.
         //This may block rendering if there are false visibility transforms or the wrong render pass.
         if (shouldRender(entity, blendingEnabled, partialTicks)) {
@@ -233,17 +234,17 @@ public class RenderableModelObject {
                         } else if (downloadingTextures.contains(textValue)) {
                             //Still downloading, skip rendering.
                             onlineTextureReady = false;
-                            return;
+                            return false;
                         } else if (textValue.isEmpty()) {
                             //Don't render since we don't have any text bound here.
                             onlineTextureReady = false;
-                            return;
+                            return false;
                         } else {
                             //No data at all.  Need to queue up a downloader for this texture.  Do so and skip rendering until it completes.
                             new ConnectorThread(textValue).run();
                             downloadingTextures.add(textValue);
                             onlineTextureReady = false;
-                            return;
+                            return false;
                         }
                         break;
                     }
@@ -261,7 +262,7 @@ public class RenderableModelObject {
 
             //If we aren't on the right pass for our main object, and we don't have lights, skip further calcs.
             if (renderable.isTranslucent != blendingEnabled && lightDef == null) {
-                return;
+                return false;
             }
 
             //If we are a light, get lightLevel for later.
@@ -278,50 +279,30 @@ public class RenderableModelObject {
                 //Active tread.  Do tread-path rendering instead of normal model.
                 renderable.setLightValue(entity.worldLightValue);
                 doTreadRendering((PartGroundDevice) entity, renderable, partialTicks);
-            } else {
-                //Set object states and render.
-                boolean isLitTexture = lightDef != null && lightLevel > 0 && !lightDef.emissive && !lightDef.isBeam;
-                if ((renderable.isTranslucent && blendingEnabled) || ((isLitTexture && !renderable.isTranslucent) ? (ConfigSystem.client.renderingSettings.lightsTransp.value == blendingEnabled) : (renderable.isTranslucent == blendingEnabled))) {
-                    if (lightDef != null && lightDef.isBeam) {
-                        //Model that's actually a beam, render it with beam lighting/blending. 
-                        renderable.setLightValue(entity.worldLightValue);
-                        renderable.setLightMode(ConfigSystem.client.renderingSettings.brightLights.value ? LightingMode.IGNORE_ALL_LIGHTING : LightingMode.NORMAL);
-                        renderable.setBlending(ConfigSystem.client.renderingSettings.blendedLights.value);
-                        renderable.setAlpha(Math.min((1 - entity.world.getLightBrightness(entity.position, false)) * lightLevel, 1));
-                        renderable.render();
-                    } else {
-                        //Do normal rendering.
-                        renderable.setLightValue(entity.worldLightValue);
-                        renderable.setLightMode(ConfigSystem.client.renderingSettings.brightLights.value && isLitTexture ? LightingMode.IGNORE_ALL_LIGHTING : LightingMode.NORMAL);
-                        renderable.render();
+            } else if (lightDef == null || !lightDef.isBeam) {
+                boolean isLitTexture = lightDef != null && lightLevel > 0 && !lightDef.emissive;
+                boolean surfaceBlended = renderable.isTranslucent || (isLitTexture && ConfigSystem.client.renderingSettings.lightsTransp.value);
+                if (surfaceBlended == blendingEnabled) {
+                    renderable.setLightValue(entity.worldLightValue);
+                    renderable.setLightMode(ConfigSystem.client.renderingSettings.brightLights.value && isLitTexture ? LightingMode.IGNORE_ALL_LIGHTING : LightingMode.NORMAL);
+                    renderable.render();
 
-                        //Render interior window if we have one.
-                        if (interiorWindowRenderable != null && ConfigSystem.client.renderingSettings.innerWindows.value) {
-                            interiorWindowRenderable.setLightValue(renderable.worldLightValue);
-                            interiorWindowRenderable.transform.set(renderable.transform);
-                            interiorWindowRenderable.render();
-                        }
+                    if (interiorWindowRenderable != null && ConfigSystem.client.renderingSettings.innerWindows.value) {
+                        interiorWindowRenderable.setLightValue(renderable.worldLightValue);
+                        interiorWindowRenderable.transform.set(renderable.transform);
+                        interiorWindowRenderable.render();
                     }
                 }
             }
 
-            //Check if we are a light that's not a beam.  If so, do light-specific rendering.
-            if (lightDef != null && !lightDef.isBeam) {
-                ColorRGB color = entity.lightColorValues.get(lightDef);
-                if (colorRenderable != null && lightLevel > 0) {
-                    //Color renderable might or might not be translucent depending on current alpha state.
-                    colorRenderable.setAlpha(lightLevel);
-                    if (blendingEnabled == colorRenderable.isTranslucent) {
-                        colorRenderable.setLightValue(renderable.worldLightValue);
-                        colorRenderable.setLightMode(ConfigSystem.client.renderingSettings.brightLights.value ? LightingMode.IGNORE_ALL_LIGHTING : LightingMode.IGNORE_ORIENTATION_LIGHTING);
-                        colorRenderable.setColor(color);
-                        colorRenderable.transform.set(renderable.transform);
-                        colorRenderable.render();
-                    }
+            //Solid emissive geometry is part of the model. Blended effects draw after its coatings.
+            if (lightDef != null && !lightDef.isBeam && !blendingEnabled) {
+                if (lightLevel > 0) {
+                    renderEmissive(entity, lightLevel, false);
                 }
 
                 //Dynamic light components hand their pose and brightness to the dynamic light system on the solid pass.
-                if (!blendingEnabled && dynamicComponents != null && DynamicLightSystem.getMode() != DynamicLightSystem.Mode.OFF) {
+                if (dynamicComponents != null && DynamicLightSystem.getMode() != DynamicLightSystem.Mode.OFF) {
                     if (dynamicLightOwner == null) {
                         dynamicLightOwner = DynamicLightSystem.getOwner(this, entity, lightDef, dynamicComponents);
                     }
@@ -333,21 +314,7 @@ public class RenderableModelObject {
                     }
                 }
 
-                //Flares and beams are always rendered on the blended pass since they need to do alpha blending.
-                if (blendingEnabled && lightLevel > 0) {
-                    //Light flares or beams detected on blended render pass.
-                    //First render all flares, then render all beams.
-                    float darkness = 1 - entity.world.getLightBrightness(entity.position, false);
-                    float blendableBrightness = Math.min(darkness * lightLevel, 1);
-                    if (blendableBrightness > 0) {
-                        renderFlare(flareRenderable, color, blendableBrightness);
-                        renderBeam(beamRenderable, color, blendableBrightness);
-                    }
-                    if (componentRenderables != null) {
-                        renderComponents(entity, color, darkness, lightLevel);
-                    }
-                }
-                if (!blendingEnabled && coverRenderable != null) {
+                if (coverRenderable != null) {
                     //Light cover detected on solid render pass.
                     coverRenderable.setLightValue(renderable.worldLightValue);
                     coverRenderable.setLightMode(ConfigSystem.client.renderingSettings.brightLights.value && lightLevel > 0 ? LightingMode.IGNORE_ALL_LIGHTING : LightingMode.NORMAL);
@@ -366,9 +333,52 @@ public class RenderableModelObject {
                     }
                 }
             }
+            return blendingEnabled && lightLevel > 0
+                    && (lightDef.isBeam || colorRenderable != null || flareRenderable != null || beamRenderable != null || componentRenderables != null);
         } else if (!blendingEnabled && dynamicLightOwner != null) {
             //Hidden by its visibility animations: its lamps go dark with it.
             dynamicLightOwner.hide();
+        }
+        return false;
+    }
+
+    /**Draws the effects for a visible light object already prepared in the blended surface pass.**/
+    public void renderLightEffects(AEntityD_Definable<?> entity) {
+        float lightLevel = getLightLevel(entity, lightDef);
+        float darkness = 1 - entity.world.getLightBrightness(entity.position, false);
+        if (lightDef.isBeam) {
+            if (treadPoints == null) {
+                renderable.setLightValue(entity.worldLightValue);
+                renderable.setLightMode(ConfigSystem.client.renderingSettings.brightLights.value ? LightingMode.IGNORE_ALL_LIGHTING : LightingMode.NORMAL);
+                renderable.setBlending(ConfigSystem.client.renderingSettings.blendedLights.value);
+                renderable.setAlpha(Math.min(darkness * lightLevel, 1));
+                renderable.render();
+            }
+            return;
+        }
+
+        renderEmissive(entity, lightLevel, true);
+        float brightness = Math.min(darkness * lightLevel, 1);
+        ColorRGB color = entity.lightColorValues.get(lightDef);
+        if (brightness > 0) {
+            renderFlare(flareRenderable, color, brightness);
+            renderBeam(beamRenderable, color, brightness);
+        }
+        if (componentRenderables != null) {
+            renderComponents(entity, color, darkness, lightLevel);
+        }
+    }
+
+    private void renderEmissive(AEntityD_Definable<?> entity, float lightLevel, boolean blendingEnabled) {
+        if (colorRenderable != null) {
+            colorRenderable.setAlpha(lightLevel);
+            if (blendingEnabled == colorRenderable.isTranslucent) {
+                colorRenderable.setLightValue(renderable.worldLightValue);
+                colorRenderable.setLightMode(ConfigSystem.client.renderingSettings.brightLights.value ? LightingMode.IGNORE_ALL_LIGHTING : LightingMode.IGNORE_ORIENTATION_LIGHTING);
+                colorRenderable.setColor(entity.lightColorValues.get(lightDef));
+                colorRenderable.transform.set(renderable.transform);
+                colorRenderable.render();
+            }
         }
     }
 

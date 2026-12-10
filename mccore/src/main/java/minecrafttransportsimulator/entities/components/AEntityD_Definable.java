@@ -177,6 +177,7 @@ public abstract class AEntityD_Definable<JSONDefinition extends AJSONMultiModelP
      * Object lists for models parsed for this entity.
      **/
     private List<RenderableModelObject> objectList;
+    private final List<RenderableModelObject> blendedLightObjects = new ArrayList<>();
 
     /**
      * List of players interacting with this entity via a GUI.
@@ -1671,7 +1672,14 @@ public abstract class AEntityD_Definable<JSONDefinition extends AJSONMultiModelP
         List<String> paintTextures = blendingEnabled ? getPaintTextures(subDefinition, Collections.emptyMap()) : Collections.emptyList();
         //Coat the opaque body before translucent model geometry is composited over it.
         renderPaintTextures(transform, partialTicks, paintTextures, true);
-        objectList.forEach(modelObject -> modelObject.render(this, transform, blendingEnabled, partialTicks));
+        if (blendingEnabled) {
+            blendedLightObjects.clear();
+        }
+        for (RenderableModelObject modelObject : objectList) {
+            if (modelObject.render(this, transform, blendingEnabled, partialTicks)) {
+                blendedLightObjects.add(modelObject);
+            }
+        }
 
         if (blendingEnabled) {
             renderPaintTextures(transform, partialTicks, paintTextures, false);
@@ -1706,6 +1714,19 @@ public abstract class AEntityD_Definable<JSONDefinition extends AJSONMultiModelP
         world.endProfiling();
     }
 
+    @Override
+    public boolean hasLightEffects() {
+        return isValid && !blendedLightObjects.isEmpty();
+    }
+
+    @Override
+    public void renderLightEffects() {
+        for (RenderableModelObject modelObject : blendedLightObjects) {
+            modelObject.renderLightEffects(this);
+        }
+        blendedLightObjects.clear();
+    }
+
     private void renderPaintTextures(TransformationMatrix transform, float partialTicks, List<String> paintTextures, boolean beforeTranslucent) {
         for (int index = paintTextures.size() - 1; index >= 0; --index) {
             String texture = paintTextures.get(index);
@@ -1724,6 +1745,7 @@ public abstract class AEntityD_Definable<JSONDefinition extends AJSONMultiModelP
      * Called externally to reset all caches for all objects and animations on this entity.
      */
     public void resetModelsAndAnimations() {
+        blendedLightObjects.clear();
         if (definition.rendering.modelType != ModelType.NONE) {
             if (objectList != null) {
                 objectList.forEach(object -> object.destroy());

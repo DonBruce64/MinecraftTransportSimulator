@@ -146,8 +146,8 @@ public final class DynamicLightSystem {
     }
 
     /**
-     * Builds and draws this frame's dynamic lights.  Call once per frame from the world render, after the
-     * solid entity pass and before IV's blended pass, also while dynamic lights are off (it then only resets).
+     * Builds and draws this frame's dynamic lights after the world surfaces and paint have been drawn, but
+     * before IV's blended light effects. Call once per frame even when dynamic lights are off (it then only resets).
      *
      * @param frustum the camera frustum
      * @param left    the camera's left vector (unit, world space)

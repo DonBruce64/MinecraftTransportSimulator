@@ -314,7 +314,7 @@ public class InterfaceRender implements IInterfaceRender {
     }
 
     /**
-     * Builds and draws this frame's dynamic lights; call after the solid passes and before IV's blended pass.
+     * Builds and draws this frame's dynamic lights after coated surfaces and before blended light effects.
      * {@code pose} is the world render's camera rotation, {@code projection} its projection.  1.16.5 keeps no frustum
      * or camera side vectors to borrow, so the frustum is rebuilt from the same two matrices and the left vector is
      * the camera's up crossed with its look direction.
@@ -717,6 +717,14 @@ public class InterfaceRender implements IInterfaceRender {
     }
 
     public static void doRenderCall(MatrixStack stack, IRenderTypeBuffer buffer, boolean blendingEnabled, float partialTicks) {
+        doRenderCall(stack, buffer, blendingEnabled, partialTicks, false);
+    }
+
+    public static void doRenderLightEffects(MatrixStack stack, IRenderTypeBuffer buffer, float partialTicks) {
+        doRenderCall(stack, buffer, true, partialTicks, true);
+    }
+
+    private static void doRenderCall(MatrixStack stack, IRenderTypeBuffer buffer, boolean blendingEnabled, float partialTicks, boolean lightEffectsOnly) {
         matrixStack = stack;
         renderBuffer = buffer;
         AWrapperWorld world = InterfaceManager.clientInterface.getClientWorld();
@@ -731,9 +739,16 @@ public class InterfaceRender implements IInterfaceRender {
             //The Slow mode draws its vertices here, without buffers: dynamic light shadows copy them as they go.
             DynamicLightShadowAtlas.setCapturing(captureBodies && ConfigSystem.client.renderingSettings.renderingMode.value == 2);
             for (AEntityC_Renderable entity : allEntities) {
+                if (lightEffectsOnly && !entity.hasLightEffects()) {
+                    continue;
+                }
                 matrixStack.pushPose();
                 matrixStack.translate(entity.position.x - renderCameraOffset.x, entity.position.y - renderCameraOffset.y, entity.position.z - renderCameraOffset.z);
-                entity.render(blendingEnabled, partialTicks);
+                if (lightEffectsOnly) {
+                    entity.renderLightEffects();
+                } else {
+                    entity.render(blendingEnabled, partialTicks);
+                }
                 matrixStack.popPose();
             }
             DynamicLightShadowAtlas.setCapturing(false);
@@ -747,7 +762,7 @@ public class InterfaceRender implements IInterfaceRender {
             world.beginProfiling("MTSRendering_Execution", false);
             capturingBodies = captureBodies;
             DynamicLightShadowAtlas.setCapturing(capturingBodies);
-            renderBuffers(blendingEnabled);
+            renderBuffers(lightEffectsOnly);
             DynamicLightShadowAtlas.setCapturing(false);
             capturingBodies = false;
             world.endProfiling();
@@ -755,8 +770,8 @@ public class InterfaceRender implements IInterfaceRender {
     }
 
     /**
-     * Draws the queued cached buffers.  Removed buffers are closed only after the blended pass, since the dynamic
-     * light shadows between the passes may still draw a buffer captured in the solid pass.
+     * Draws the queued cached buffers.  Removed buffers are closed in the final light effects pass,
+     * after deferred shadows finish using the buffers from the solid pass.
      */
     private static void renderBuffers(boolean closeRemoved) {
         //Call order is CRITICAL and will lead to random JME faults with no stacktrace if modified!
