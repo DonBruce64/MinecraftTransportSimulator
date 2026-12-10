@@ -58,6 +58,7 @@ import minecrafttransportsimulator.systems.LanguageSystem;
  * @author don_bruce
  */
 public abstract class AEntityF_Multipart<JSONDefinition extends AJSONPartProvider> extends AEntityE_Interactable<JSONDefinition> {
+    static final String SPAWNED_DEFAULT_PARTS_TAG = "spawnedDefaultParts";
 
     /**
      * List of collision boxes, with all part collision boxes included.
@@ -967,7 +968,7 @@ public abstract class AEntityF_Multipart<JSONDefinition extends AJSONPartProvide
     @Override
     public IWrapperNBT save(IWrapperNBT data) {
         super.save(data);
-        data.setBoolean("spawnedDefaultParts", true);
+        data.setBoolean(SPAWNED_DEFAULT_PARTS_TAG, true);
         for (APart part : parts) {
             //Don't save the part if it's a fake part.
             if (!part.isFake()) {

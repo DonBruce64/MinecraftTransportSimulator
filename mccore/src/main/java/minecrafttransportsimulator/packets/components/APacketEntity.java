@@ -1,6 +1,7 @@
 package minecrafttransportsimulator.packets.components;
 
 import java.util.UUID;
+import java.util.function.Predicate;
 
 import io.netty.buffer.ByteBuf;
 import minecrafttransportsimulator.blocks.tileentities.components.ATileEntityBase;
@@ -35,8 +36,12 @@ public abstract class APacketEntity<EntityType extends AEntityA_Base> extends AP
 
     @Override
     public void handle(AWrapperWorld world) {
+        handleEntity(world, entity -> handle(world, entity));
+    }
+
+    protected final void handleEntity(AWrapperWorld world, Predicate<EntityType> handler) {
         EntityType entity = world.getEntity(uniqueUUID);
-        if (entity != null && handle(world, entity) && !world.isClient()) {
+        if (entity != null && handler.test(entity) && !world.isClient()) {
             InterfaceManager.packetInterface.sendToAllClients(this);
             if (entity instanceof ATileEntityBase) {
                 //Need to set TEs as updated, as they don't normally do this.

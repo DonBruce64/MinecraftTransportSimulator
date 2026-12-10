@@ -1,0 +1,42 @@
+{
+  "subDefinitions": [
+    {
+      "id": "stripes",
+      "name": "Stripes",
+      "texture": "textures/vehicles/camaro_stripe",
+      "definitions": [
+        {
+          "subName": "_doubleblack",
+          "name": "Black Double Stripes",
+          "description": "Finished with black double racing stripes.",
+          "extraMaterialLists": [
+            ["minecraft:black_dye:2"]
+          ]
+        },
+        {
+          "subName": "_doublewhite",
+          "name": "White Double Stripes",
+          "description": "Finished with white double racing stripes.",
+          "extraMaterialLists": [
+            ["minecraft:white_dye:2"]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hood_decal",
+      "name": "Hood Decal",
+      "definitions": [
+        {
+          "subName": "_eagle",
+          "name": "Eagle",
+          "description": "Features an eagle hood decal.",
+          "textureNames": [
+            "textures/vehicles/camaro_eagle",
+            "textures/vehicles/camaro_eagle_alt"
+          ]
+        }
+      ]
+    }
+  ]
+}

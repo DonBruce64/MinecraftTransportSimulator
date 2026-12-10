@@ -118,6 +118,14 @@ public abstract class AEntityC_Renderable extends AEntityB_Existing {
         }
     }
 
+    public boolean hasLightEffects() {
+        return false;
+    }
+
+    /**Draws light effects after world surfaces and deferred lighting.**/
+    public void renderLightEffects() {
+    }
+
     /**
      * If rendering needs to be skipped for any reason, return true here.
      */

@@ -1,12 +1,18 @@
 package minecrafttransportsimulator.packloading;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import minecrafttransportsimulator.baseclasses.IInventoryProvider;
 import minecrafttransportsimulator.items.components.AItemPack;
 import minecrafttransportsimulator.items.components.AItemSubTyped;
+import minecrafttransportsimulator.jsondefs.AJSONMultiModelProvider;
+import minecrafttransportsimulator.jsondefs.JSONPaintGroup;
+import minecrafttransportsimulator.jsondefs.JSONPaintGroup.PaintDefinition;
 import minecrafttransportsimulator.mcinterface.IWrapperItemStack;
 import minecrafttransportsimulator.mcinterface.InterfaceManager;
 
@@ -21,6 +27,7 @@ public class PackMaterialComponent {
     public final int qty;
     public final int meta;
     public final List<IWrapperItemStack> possibleItems;
+    private final String ingredient;
     public static String lastErrorMessage;
     public static final Map<String, String> flattenedNames = generateFlattnedMappings();
     public static final Map<String, String> unflattenedNames = generateUnflattnedMappings();
@@ -31,8 +38,8 @@ public class PackMaterialComponent {
         //Format is domain:name:qty or domain:name:meta:qty.
         String[] itemParameters = itemText.split(":");
         this.qty = Integer.parseInt(itemParameters[itemParameters.length - 1]);
-        String mapString = itemText.substring(0, itemText.lastIndexOf(":"));
-        String newItemParameters = InterfaceManager.coreInterface.isGameFlattened() ? flattenedNames.get(mapString) : unflattenedNames.get(mapString);
+        this.ingredient = itemText.substring(0, itemText.lastIndexOf(":"));
+        String newItemParameters = InterfaceManager.coreInterface.isGameFlattened() ? flattenedNames.get(ingredient) : unflattenedNames.get(ingredient);
 
         if (newItemParameters != null) {
             //Found new item, use this instead.
@@ -106,7 +113,116 @@ public class PackMaterialComponent {
             }
         }
 
-        //Parse the items.
+        return parseMaterials(itemTexts, item.definition.packID + ":" + item.definition.systemName + currentSubName, forRepair);
+    }
+
+    /**Paint-group recipes are independent of the base item's crafting recipes.**/
+    public static List<PackMaterialComponent> parsePaintMaterials(AJSONMultiModelProvider definition, JSONPaintGroup group, PaintDefinition option, int recipeIndex) {
+        if (option == null || option.extraMaterialLists == null || option.extraMaterialLists.isEmpty()) {
+            return recipeIndex == 0 ? Collections.emptyList() : null;
+        }
+        if (recipeIndex < 0 || recipeIndex >= option.getRecipeCount()) {
+            return null;
+        }
+        return parseMaterials(option.extraMaterialLists.get(recipeIndex),
+                definition.packID + ":" + definition.systemName + "/" + group.getKey() + option.subName, false);
+    }
+
+    /**Shows repeated ingredients as one stack with the total quantity in the paint gun.**/
+    public static List<PackMaterialComponent> combinePaintMaterials(List<PackMaterialComponent> materials) {
+        Map<String, PackMaterialComponent> combined = new LinkedHashMap<>();
+        for (PackMaterialComponent material : materials) {
+            combined.merge(material.ingredient, material,
+                    (first, next) -> new PackMaterialComponent(first.ingredient + ":" + (first.qty + next.qty)));
+        }
+        return new ArrayList<>(combined.values());
+    }
+
+    /**
+     * Plans payment for a combined paint recipe. Each inventory item can pay only one ingredient,
+     * even if its item type qualifies for several ingredient tags.
+     *
+     * @return the quantity to remove per slot, or null when the full recipe cannot be paid
+     */
+    public static int[] planPaintPayment(IInventoryProvider inventory, List<PackMaterialComponent> materials) {
+        int slots = inventory.getSize();
+        int[] payment = new int[slots];
+        if (materials.isEmpty()) {
+            return payment;
+        }
+
+        int[] available = new int[slots];
+        IWrapperItemStack[] stacks = new IWrapperItemStack[slots];
+        for (int slot = 0; slot < slots; ++slot) {
+            IWrapperItemStack stack = inventory.getStack(slot);
+            stacks[slot] = stack;
+            available[slot] = stack.isEmpty() ? 0 : stack.getSize();
+        }
+
+        boolean[][] matches = new boolean[materials.size()][slots];
+        int[][] assigned = new int[materials.size()][slots];
+        for (int ingredient = 0; ingredient < materials.size(); ++ingredient) {
+            PackMaterialComponent material = materials.get(ingredient);
+            for (int slot = 0; slot < slots; ++slot) {
+                if (available[slot] > 0) {
+                    for (IWrapperItemStack option : material.possibleItems) {
+                        if (InterfaceManager.coreInterface.isOredictMatch(stacks[slot], option)) {
+                            matches[ingredient][slot] = true;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        int[] remaining = available.clone();
+        for (int ingredient = 0; ingredient < materials.size(); ++ingredient) {
+            int required = materials.get(ingredient).qty;
+            while (required > 0) {
+                int reserved = reservePaintMaterial(ingredient, required, remaining, matches, assigned, new boolean[slots]);
+                if (reserved == 0) {
+                    return null;
+                }
+                required -= reserved;
+            }
+        }
+        for (int slot = 0; slot < slots; ++slot) {
+            payment[slot] = available[slot] - remaining[slot];
+        }
+        return payment;
+    }
+
+    private static int reservePaintMaterial(int ingredient, int quantity, int[] remaining, boolean[][] matches, int[][] assigned, boolean[] visited) {
+        for (int slot = 0; slot < remaining.length; ++slot) {
+            if (!matches[ingredient][slot] || visited[slot]) {
+                continue;
+            }
+            visited[slot] = true;
+
+            int reserved = Math.min(quantity, remaining[slot]);
+            if (reserved > 0) {
+                remaining[slot] -= reserved;
+                assigned[ingredient][slot] += reserved;
+                return reserved;
+            }
+
+            //A full slot can still be used by moving an earlier ingredient to another matching slot.
+            for (int previous = 0; previous < assigned.length; ++previous) {
+                int used = assigned[previous][slot];
+                if (previous != ingredient && used > 0) {
+                    int moved = reservePaintMaterial(previous, Math.min(quantity, used), remaining, matches, assigned, visited);
+                    if (moved > 0) {
+                        assigned[previous][slot] -= moved;
+                        assigned[ingredient][slot] += moved;
+                        return moved;
+                    }
+                }
+            }
+        }
+        return 0;
+    }
+
+    private static List<PackMaterialComponent> parseMaterials(List<String> itemTexts, String itemName, boolean forRepair) {
         List<PackMaterialComponent> components = new ArrayList<PackMaterialComponent>();
         for (String itemText : itemTexts) {
             try {
@@ -114,11 +230,11 @@ public class PackMaterialComponent {
                 if (!component.possibleItems.isEmpty()) {
                     components.add(component);
                 } else {
-                    lastErrorMessage = "No valid items found for " + (forRepair ? "repair" : "normal") + " crafting ingredient entry " + itemText + " for " + item.definition.packID + ":" + item.definition.systemName + currentSubName + ".  Crafting will be disabled in survival mode.  Report this to the pack author!";
+                    lastErrorMessage = "No valid items found for " + (forRepair ? "repair" : "normal") + " crafting ingredient entry " + itemText + " for " + itemName + ".  Crafting will be disabled in survival mode.  Report this to the pack author!";
                     return null;
                 }
             } catch (Exception e) {
-                lastErrorMessage = "A fault was encountered when trying to parse " + (forRepair ? "repair" : "normal") + " crafting ingredient entry " + itemText + " for " + item.definition.packID + ":" + item.definition.systemName + currentSubName + ".  Crafting will be disabled in survival mode.  Report this to the pack author!";
+                lastErrorMessage = "A fault was encountered when trying to parse " + (forRepair ? "repair" : "normal") + " crafting ingredient entry " + itemText + " for " + itemName + ".  Crafting will be disabled in survival mode.  Report this to the pack author!";
                 return null;
             }
         }

@@ -1,15 +1,22 @@
 package minecrafttransportsimulator.guis.components;
 
 import java.nio.FloatBuffer;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
 import minecrafttransportsimulator.baseclasses.RotationMatrix;
+import minecrafttransportsimulator.baseclasses.TextureOverlaySwitchbox;
+import minecrafttransportsimulator.baseclasses.TransformationMatrix;
+import minecrafttransportsimulator.entities.components.AEntityD_Definable;
+import minecrafttransportsimulator.jsondefs.JSONTextureOverlay;
 import minecrafttransportsimulator.rendering.AModelParser;
 import minecrafttransportsimulator.rendering.RenderableData;
 import minecrafttransportsimulator.rendering.RenderableData.LightingMode;
+import minecrafttransportsimulator.rendering.RenderableModelObject;
 import minecrafttransportsimulator.rendering.RenderableVertices;
 
 /**
@@ -30,6 +37,8 @@ public class GUIComponent3DModel extends AGUIComponent {
      * Parsed vertex indexes.  Keyed by model name.
      */
     private static final Map<String, RenderableData> modelParsedObjects = new HashMap<>();
+    private static final Map<String, RenderableVertices> overlayVertices = new HashMap<>();
+    private static final Map<String, List<RenderableData>> modelOverlayObjects = new HashMap<>();
     private static final Map<String, Float> modelScalingFactors = new HashMap<>();
     private static final RotationMatrix ISOMETRIC_ROTATION = new RotationMatrix().setToAxisAngle(0, 1, 0, -45).multiply(new RotationMatrix().setToAxisAngle(0.70712, 0, -0.70712, 35.264));
 
@@ -41,6 +50,9 @@ public class GUIComponent3DModel extends AGUIComponent {
     public float scale = 1.0F;
     public String modelLocation;
     public String textureLocation;
+    public List<String> textureOverlays = Collections.emptyList();
+    public AEntityD_Definable<?> textureOverlaySource;
+    private final TransformationMatrix previewTransform = new TransformationMatrix();
 
     public GUIComponent3DModel(int x, int y, float scaleFactor, boolean isometric, boolean spin, boolean staticScaling) {
         super(x, y, 0, 0);
@@ -60,7 +72,13 @@ public class GUIComponent3DModel extends AGUIComponent {
      */
     @Override
     public void render(AGUIBase gui, int mouseX, int mouseY, boolean renderBright, boolean renderLitTexture, boolean blendingEnabled, float partialTicks) {
-        if (!blendingEnabled && modelLocation != null) {
+        if (modelLocation == null) {
+            return;
+        }
+        List<JSONTextureOverlay> animatedOverlays = textureOverlaySource != null ? textureOverlaySource.definition.rendering.textureOverlays : null;
+        int animatedCount = animatedOverlays != null ? animatedOverlays.size() : 0;
+        int layerCount = textureOverlays.size() + animatedCount;
+        if (!blendingEnabled) {
             if (!modelParsedObjects.containsKey(modelLocation)) {
                 List<RenderableVertices> parsedObjects = AModelParser.parseModel(modelLocation, false);
                 //Remove any windows and "commented" objects from the model.  We don't want to render those.
@@ -99,8 +117,18 @@ public class GUIComponent3DModel extends AGUIComponent {
                     parsedObject.vertices.rewind();
                 }
                 totalModel.flip();
-                RenderableData renderable = new RenderableData(new RenderableVertices("GUI_3D_MODEL", totalModel, true, AModelParser.isMissingModel(parsedObjects)), textureLocation);
-                modelParsedObjects.put(modelLocation, renderable);
+                boolean missingModel = AModelParser.isMissingModel(parsedObjects);
+                RenderableVertices vertices = new RenderableVertices("GUI_3D_MODEL", totalModel, true, missingModel);
+                modelParsedObjects.put(modelLocation, new RenderableData(vertices, textureLocation));
+
+                if (RenderableData.GLOBAL_TEXTURE_NAME.equals(textureLocation)) {
+                    FloatBuffer normalizedModel = FloatBuffer.allocate(totalVertices);
+                    for (RenderableVertices parsedObject : parsedObjects) {
+                        normalizedModel.put(parsedObject.createTextureNormalizedCopy().vertices.duplicate());
+                    }
+                    normalizedModel.flip();
+                    overlayVertices.put(modelLocation, new RenderableVertices("GUI_3D_MODEL", normalizedModel, true, missingModel));
+                }
             }
             RenderableData renderable = modelParsedObjects.get(modelLocation);
             renderable.transform.resetTransforms();
@@ -120,6 +148,63 @@ public class GUIComponent3DModel extends AGUIComponent {
             renderable.transform.applyScaling(totalScale, totalScale, totalScale);
             renderable.setTexture(textureLocation);
             renderable.render();
+            if (layerCount > 0) {
+                previewTransform.set(renderable.transform);
+            }
+        } else if (layerCount > 0 && modelParsedObjects.containsKey(modelLocation)) {
+            RenderableVertices vertices = overlayVertices.getOrDefault(modelLocation, modelParsedObjects.get(modelLocation).vertexObject);
+            List<RenderableData> layers = modelOverlayObjects.computeIfAbsent(modelLocation, key -> new ArrayList<>());
+            int[] baseDimensions = textureLocation != null && !RenderableData.GLOBAL_TEXTURE_NAME.equals(textureLocation)
+                    ? RenderableModelObject.getTextureDimensions(textureLocation) : null;
+            for (int order = 1; order <= layerCount; ++order) {
+                String texture;
+                double x = 0;
+                double y = 0;
+                float alpha = 1.0F;
+                boolean bright = renderBright;
+                if (order <= textureOverlays.size()) {
+                    texture = textureOverlays.get(textureOverlays.size() - order);
+                } else {
+                    JSONTextureOverlay overlay = animatedOverlays.get(layerCount - order);
+                    TextureOverlaySwitchbox switchbox = textureOverlaySource.textureOverlaySwitchboxes.get(overlay);
+                    x = overlay.centerPoint.x;
+                    y = overlay.centerPoint.y;
+                    if (switchbox != null) {
+                        if (!switchbox.runSwitchbox(partialTicks, false) && !overlay.blendedAnimations) {
+                            continue;
+                        }
+                        x += switchbox.translation.x;
+                        y += switchbox.translation.y;
+                        alpha = switchbox.getVisibilityAlpha();
+                        if (alpha <= 0.0F) {
+                            continue;
+                        }
+                    }
+                    texture = RenderableModelObject.resolveOverlayTexture(textureOverlaySource.definition, overlay.texture);
+                    bright |= overlay.isBright;
+                }
+                while (order > layers.size()) {
+                    RenderableData layer = new RenderableData(vertices, texture);
+                    layer.setTransucentOverride();
+                    layer.setTextureClampToTransparent();
+                    layer.setRenderingOrder(layers.size() + 1);
+                    layers.add(layer);
+                }
+                RenderableData layer = layers.get(order - 1);
+                layer.setTexture(texture);
+                int[] dimensions = RenderableModelObject.getTextureDimensions(texture);
+                layer.setTextureOffset((float) (-x / dimensions[0]), (float) (-y / dimensions[1]));
+                if (baseDimensions != null) {
+                    layer.setTextureScale(baseDimensions[0] / (float) dimensions[0], baseDimensions[1] / (float) dimensions[1]);
+                } else {
+                    layer.setTextureScale(1, 1);
+                }
+                layer.setAlpha(alpha);
+                layer.setLightValue(gui.worldLightValue);
+                layer.setLightMode(bright ? LightingMode.IGNORE_ALL_LIGHTING : LightingMode.IGNORE_ORIENTATION_LIGHTING);
+                layer.transform.set(previewTransform);
+                layer.render();
+            }
         }
     }
 
@@ -129,5 +214,8 @@ public class GUIComponent3DModel extends AGUIComponent {
     public static void clearModelCaches(AGUIBase gui) {
         modelParsedObjects.values().forEach(renderable -> renderable.destroy());
         modelParsedObjects.clear();
+        overlayVertices.clear();
+        modelOverlayObjects.values().forEach(layers -> layers.forEach(RenderableData::destroy));
+        modelOverlayObjects.clear();
     }
 }

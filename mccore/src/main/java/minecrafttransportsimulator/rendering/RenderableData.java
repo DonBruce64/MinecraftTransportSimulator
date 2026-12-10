@@ -45,9 +45,9 @@ public class RenderableData {
     public float textureScaleV = 1.0F;
     /**If true, texture coordinates outside 0-1 sample transparent pixels instead of wrapping.**/
     public boolean textureClampToTransparent;
-    /**Draw order for renderers that batch by texture.  Higher values are rendered later and
-     * receive a progressively stronger depth bias to separate coplanar texture layers.**/
+    /**Relative order and depth bias for layers on the same surface.**/
     public int renderingOrder;
+    private boolean drawBeforeTranslucent;
     public boolean writeDepth;
 
     private double lastWidthRadius;
@@ -173,6 +173,15 @@ public class RenderableData {
             this.renderingOrder = renderingOrder;
             this.changedSinceLastRender = true;
         }
+    }
+
+    public void setDrawBeforeTranslucent(boolean drawBeforeTranslucent) {
+        this.drawBeforeTranslucent = drawBeforeTranslucent;
+    }
+
+    /**Paint on opaque surfaces sorts before ordinary translucent geometry, while retaining its depth bias.**/
+    public int getDrawOrder() {
+        return drawBeforeTranslucent ? Integer.MIN_VALUE + renderingOrder : renderingOrder;
     }
 
     public void setBoxBounds(BoundingBox box, boolean wireframe) {

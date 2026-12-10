@@ -74,15 +74,15 @@ public class PacketPartInteractable extends APacketEntityInteract<PartInteractab
                     break;
                 }
                 case CRATE: {
-                    new GUIInventoryContainer(interactable.inventory, interactable.subDefinition.inventoryTexture, false);
+                    new GUIInventoryContainer(interactable.inventory, interactable.getInventoryTexture(), false);
                     break;
                 }
                 case FURNACE: {
-                    new GUIFurnace((EntityFurnace) interactable.crafter, interactable.subDefinition.inventoryTexture);
+                    new GUIFurnace((EntityFurnace) interactable.crafter, interactable.getInventoryTexture());
                     break;
                 }
                 case BREWER: {
-                    new GUIBrewer((EntityBrewer) interactable.crafter, interactable.subDefinition.inventoryTexture);
+                    new GUIBrewer((EntityBrewer) interactable.crafter, interactable.getInventoryTexture());
                     break;
                 }
                 default:

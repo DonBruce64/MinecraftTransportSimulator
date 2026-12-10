@@ -95,10 +95,11 @@ public abstract class LevelRendererMixin {
         if (ConfigSystem.settings.general.forceRenderLastSolid.value) {
             InterfaceRender.doRenderCall(false, pPartialTicks);
         }
-        //Dynamic lights go over the finished world and IV's solid pass, under IV's blended pass.
-        InterfaceRender.renderDynamicLightFrame(pModelViewMatrix, pProjection, cullingFrustum, pCamera, pPartialTicks);
+        //Flush the coated surfaces before deferred lighting, then draw mesh light effects on top.
         InterfaceRender.doRenderCall(true, pPartialTicks);
-        //Need to end batch after drawing translucents, otherwise they'll get other matrices applied.
+        irendertypebuffer$impl.endBatch();
+        InterfaceRender.renderDynamicLightFrame(pModelViewMatrix, pProjection, cullingFrustum, pCamera, pPartialTicks);
+        InterfaceRender.doRenderLightEffects(pPartialTicks);
         irendertypebuffer$impl.endBatch();
 
         //Pop the view matrix we pushed.

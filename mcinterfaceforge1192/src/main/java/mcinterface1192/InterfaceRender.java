@@ -255,12 +255,12 @@ public class InterfaceRender implements IInterfaceRender {
             //Rewind buffer for next read.
             data.vertexObject.vertices.rewind();
         } else {
-            String typeID = data.texture + "|" + data.isTranslucent + "|" + data.lightingMode + "|" + data.enableBrightBlending + "|" + data.writeDepth + "|" + data.textureClampToTransparent + "|" + data.renderingOrder;
+            String typeID = data.texture + "|" + data.isTranslucent + "|" + data.lightingMode + "|" + data.enableBrightBlending + "|" + data.writeDepth + "|" + data.textureClampToTransparent + "|" + data.getDrawOrder();
             final RenderType renderType;
             if (data.vertexObject.cacheVertices && !renderingGUI && ConfigSystem.client.renderingSettings.renderingMode.value != 2) {
             	//Get the render type and data buffer for this entity.
                 renderType = renderTypes.computeIfAbsent(typeID, k -> CustomRenderType.create("mts_entity", DefaultVertexFormat.NEW_ENTITY, VertexFormat.Mode.TRIANGLES, 2097152, true, data.isTranslucent, CustomRenderType.createForObject(data).createCompositeState(false)));
-                renderTypeOrders.put(renderType, data.renderingOrder);
+                renderTypeOrders.put(renderType, data.getDrawOrder());
                 BufferData bufferData = buffers.computeIfAbsent(data, k -> new BufferData(renderType, data));
             
                 //Reset buffer if it's not ready.
@@ -339,6 +339,14 @@ public class InterfaceRender implements IInterfaceRender {
     }
 
     public static void doRenderCall(boolean blendingEnabled, float partialTicks) {
+        doRenderCall(blendingEnabled, partialTicks, false);
+    }
+
+    public static void doRenderLightEffects(float partialTicks) {
+        doRenderCall(true, partialTicks, true);
+    }
+
+    private static void doRenderCall(boolean blendingEnabled, float partialTicks, boolean lightEffectsOnly) {
         AWrapperWorld world = InterfaceManager.clientInterface.getClientWorld();
         ConcurrentLinkedQueue<AEntityC_Renderable> allEntities = world.renderableEntities;
         if (allEntities != null) {
@@ -350,9 +358,16 @@ public class InterfaceRender implements IInterfaceRender {
             //The Slow mode draws its vertices here, without buffers: dynamic light shadows copy them as they go.
             DynamicLightShadowAtlas.setCapturing(captureBodies && ConfigSystem.client.renderingSettings.renderingMode.value == 2);
             for (AEntityC_Renderable entity : allEntities) {
+                if (lightEffectsOnly && !entity.hasLightEffects()) {
+                    continue;
+                }
                 matrixStack.pushPose();
                 matrixStack.translate(entity.position.x - renderCameraOffset.x, entity.position.y - renderCameraOffset.y, entity.position.z - renderCameraOffset.z);
-                entity.render(blendingEnabled, partialTicks);
+                if (lightEffectsOnly) {
+                    entity.renderLightEffects();
+                } else {
+                    entity.render(blendingEnabled, partialTicks);
+                }
                 matrixStack.popPose();
             }
             DynamicLightShadowAtlas.setCapturing(false);
@@ -361,18 +376,21 @@ public class InterfaceRender implements IInterfaceRender {
             if (!queuedRenders.isEmpty()) {
                 world.beginProfiling("MTSRendering_Batch", false);
                 DynamicLightShadowAtlas.setCapturing(captureBodies);
-                renderBuffers(partialTicks, blendingEnabled);
+                renderBuffers(partialTicks);
                 DynamicLightShadowAtlas.setCapturing(false);
-                world.endProfiling();
+            }
+            world.endProfiling();
+
+            //Keep buffers from the solid pass alive until deferred shadows finish using them.
+            if (lightEffectsOnly && !removedRenders.isEmpty()) {
+                removedRenders.forEach(render -> render.buffer.close());
+                removedRenders.clear();
             }
         }
     }
 
-    /**
-     * Draws the queued cached buffers.  Removed buffers are closed only after the blended pass, since the dynamic
-     * light shadows between the passes may still draw a buffer captured in the solid pass.
-     */
-    private static void renderBuffers(float partialTicks, boolean closeRemoved) {
+    /** Draws the queued cached buffers. */
+    private static void renderBuffers(float partialTicks) {
         //Call order is CRITICAL and will lead to random JME faults with no stacktrace if modified!
         List<Entry<RenderType, List<RenderData>>> orderedRenderEntries = new ArrayList<>(queuedRenders.entrySet());
         orderedRenderEntries.sort((entry1, entry2) -> Integer.compare(renderTypeOrders.getOrDefault(entry1.getKey(), 0), renderTypeOrders.getOrDefault(entry2.getKey(), 0)));
@@ -447,10 +465,6 @@ public class InterfaceRender implements IInterfaceRender {
             }
         }
 
-        if (closeRemoved && !removedRenders.isEmpty()) {
-            removedRenders.forEach(render -> render.buffer.close());
-            removedRenders.clear();
-        }
     }
 
     private static class CustomRenderType extends RenderType {
@@ -571,7 +585,7 @@ public class InterfaceRender implements IInterfaceRender {
     }
 
     /**
-     * Builds and draws this frame's dynamic lights; call after the solid passes and before IV's blended pass.
+     * Builds and draws this frame's dynamic lights after coated surfaces and before blended light effects.
      * {@code view} is the world render's camera rotation, {@code projection} its projection.
      */
     public static void renderDynamicLightFrame(Matrix4f view, Matrix4f projection, Frustum frustum, Camera camera, float partialTicks) {

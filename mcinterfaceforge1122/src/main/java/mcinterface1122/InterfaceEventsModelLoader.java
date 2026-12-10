@@ -88,11 +88,7 @@ public class InterfaceEventsModelLoader {
                     if (allEntities != null) {
                         boolean blendingEnabled = (MinecraftForgeClient.getRenderPass() == -1 ? InterfaceRender.lastRenderPassActualPass : MinecraftForgeClient.getRenderPass()) == 1;
 
-                        //Dynamic lights go over the finished world and the solid models, under the blended pass.
-                        //The solid models are also the bodies the light pass casts shadows from.
-                        if (blendingEnabled) {
-                            InterfaceRender.renderDynamicLightFrame(partialTicks);
-                        } else {
+                        if (!blendingEnabled) {
                             InterfaceClient.captureWorldProjection(partialTicks);
                             InterfaceRender.setCapturingBodies(true);
                         }
@@ -108,15 +104,10 @@ public class InterfaceEventsModelLoader {
                             GlStateManager.alphaFunc(GL11.GL_GREATER, 0.0F);
                         }
 
-                        //Start master profiling section.
-                        for (AEntityC_Renderable entity : allEntities) {
-                            //Rendering system expects coordinates to be at center of entity when called, translate us so that's the case.
-                            world.beginProfiling("MTSRendering", true);
-                            GL11.glPushMatrix();
-                            GL11.glTranslated(entity.position.x - (cameraEntity.lastTickPosX + (cameraEntity.posX - cameraEntity.lastTickPosX) * partialTicks), entity.position.y - (cameraEntity.lastTickPosY + (cameraEntity.posY - cameraEntity.lastTickPosY) * partialTicks), entity.position.z - (cameraEntity.lastTickPosZ + (cameraEntity.posZ - cameraEntity.lastTickPosZ) * partialTicks));
-                            entity.render(blendingEnabled, partialTicks);
-                            GL11.glPopMatrix();
-                            world.endProfiling();
+                        renderEntities(world, allEntities, cameraEntity, blendingEnabled, partialTicks, false);
+                        if (blendingEnabled) {
+                            InterfaceRender.renderDynamicLightFrame(partialTicks);
+                            renderEntities(world, allEntities, cameraEntity, true, partialTicks, true);
                         }
 
                         InterfaceRender.setCapturingBodies(false);
@@ -128,6 +119,27 @@ public class InterfaceEventsModelLoader {
                             GlStateManager.alphaFunc(GL11.GL_GREATER, 0.1F);
                         }
                     }
+                }
+            }
+
+            private void renderEntities(WrapperWorld world, Iterable<AEntityC_Renderable> entities, Entity camera, boolean blendingEnabled, float partialTicks, boolean lightEffectsOnly) {
+                double camX = camera.lastTickPosX + (camera.posX - camera.lastTickPosX) * partialTicks;
+                double camY = camera.lastTickPosY + (camera.posY - camera.lastTickPosY) * partialTicks;
+                double camZ = camera.lastTickPosZ + (camera.posZ - camera.lastTickPosZ) * partialTicks;
+                for (AEntityC_Renderable entity : entities) {
+                    if (lightEffectsOnly && !entity.hasLightEffects()) {
+                        continue;
+                    }
+                    world.beginProfiling("MTSRendering", true);
+                    GL11.glPushMatrix();
+                    GL11.glTranslated(entity.position.x - camX, entity.position.y - camY, entity.position.z - camZ);
+                    if (lightEffectsOnly) {
+                        entity.renderLightEffects();
+                    } else {
+                        entity.render(blendingEnabled, partialTicks);
+                    }
+                    GL11.glPopMatrix();
+                    world.endProfiling();
                 }
             }
         });

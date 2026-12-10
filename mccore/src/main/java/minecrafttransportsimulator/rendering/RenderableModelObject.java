@@ -2,7 +2,6 @@ package minecrafttransportsimulator.rendering;
 
 import java.io.InputStream;
 import java.net.HttpURLConnection;
-import java.nio.FloatBuffer;
 import java.net.URL;
 import java.nio.FloatBuffer;
 import java.util.ArrayList;
@@ -56,6 +55,7 @@ import minecrafttransportsimulator.systems.ConfigSystem;
  */
 public class RenderableModelObject {
     public final RenderableData renderable;
+    private final RenderableVertices sourceVertices;
     private final boolean isWindow;
     private final boolean isOnlineTexture;
     private final JSONAnimatedObject objectDef;
@@ -67,6 +67,7 @@ public class RenderableModelObject {
     private final RenderableData beamRenderable;
     private final RenderableData coverRenderable;
     private final List<TextureOverlayRenderable> textureOverlayRenderables;
+    private final List<TextureOverlayRenderable> paintRenderables = new ArrayList<>();
     /** Components with their own color or brightness, or a dynamic light. */
     private final List<ComponentRenderables> componentRenderables;
     /** The dynamic light components, in their lamp order ({@link ComponentRenderables#lampIndex}). */
@@ -93,6 +94,7 @@ public class RenderableModelObject {
 
     public RenderableModelObject(AEntityD_Definable<?> entity, RenderableVertices vertexObject) {
         super();
+        this.sourceVertices = vertexObject;
         this.isWindow = vertexObject.name.toLowerCase(Locale.ROOT).contains(AModelParser.WINDOW_OBJECT_NAME);
         this.isOnlineTexture = vertexObject.name.toLowerCase(Locale.ROOT).startsWith(AModelParser.ONLINE_TEXTURE_OBJECT_NAME) || vertexObject.name.toLowerCase(Locale.ROOT).endsWith(AModelParser.ONLINE_TEXTURE_OBJECT_NAME);
         this.onlineTextureReady = !isOnlineTexture;
@@ -118,31 +120,10 @@ public class RenderableModelObject {
         if (entity.definition.rendering.textureOverlays != null) {
             int overlayCount = entity.definition.rendering.textureOverlays.size();
             this.textureOverlayRenderables = new ArrayList<>(overlayCount);
-            RenderableVertices textureOverlayVertexObject = getTextureOverlayVertexObject(vertexObject);
-            RenderableVertices overlayBackfaceVertexObject = isWindow ? textureOverlayVertexObject.createBackface() : null;
             for (int overlayIndex = 0; overlayIndex < overlayCount; ++overlayIndex) {
                 JSONTextureOverlay overlayDef = entity.definition.rendering.textureOverlays.get(overlayIndex);
                 String texture = resolveOverlayTexture(entity.definition, overlayDef.texture);
-                RenderableData overlayRenderable = new RenderableData(textureOverlayVertexObject, texture);
-                RenderableData interiorOverlayRenderable = overlayBackfaceVertexObject != null ? new RenderableData(overlayBackfaceVertexObject, texture) : null;
-                //All overlays need normal alpha compositing for transparent PNG pixels.  This is
-                //independent from blendedAnimations, which controls visibility-based fading.
-                overlayRenderable.setTransucentOverride();
-                overlayRenderable.setTextureClampToTransparent();
-                overlayRenderable.setRenderingOrder(overlayCount - overlayIndex);
-                if (interiorOverlayRenderable != null) {
-                    interiorOverlayRenderable.setTransucentOverride();
-                    interiorOverlayRenderable.setTextureClampToTransparent();
-                    interiorOverlayRenderable.setRenderingOrder(overlayCount - overlayIndex);
-                }
-                if (overlayDef.isBright) {
-                    overlayRenderable.setLightMode(LightingMode.IGNORE_ALL_LIGHTING);
-                    if (interiorOverlayRenderable != null) {
-                        interiorOverlayRenderable.setLightMode(LightingMode.IGNORE_ALL_LIGHTING);
-                    }
-                }
-                int[] dimensions = getTextureDimensions(texture);
-                textureOverlayRenderables.add(new TextureOverlayRenderable(overlayRenderable, interiorOverlayRenderable, dimensions[0], dimensions[1]));
+                textureOverlayRenderables.add(createTextureOverlay(texture, overlayCount - overlayIndex, overlayDef.isBright));
             }
         } else {
             this.textureOverlayRenderables = null;
@@ -223,9 +204,10 @@ public class RenderableModelObject {
 
     /**
      * Renders this object, applying any transforms that need to happen.  This method also
-     * renders any objects that depend on this object's transforms after rendering.
+     * renders any objects that depend on this object's transforms after rendering. Returns true
+     * if visible light effects should be drawn after the blended surfaces.
      */
-    public void render(AEntityD_Definable<?> entity, TransformationMatrix transform, boolean blendingEnabled, float partialTicks) {
+    public boolean render(AEntityD_Definable<?> entity, TransformationMatrix transform, boolean blendingEnabled, float partialTicks) {
         //Do pre-render checks based on the object we are rendering.
         //This may block rendering if there are false visibility transforms or the wrong render pass.
         if (shouldRender(entity, blendingEnabled, partialTicks)) {
@@ -252,17 +234,17 @@ public class RenderableModelObject {
                         } else if (downloadingTextures.contains(textValue)) {
                             //Still downloading, skip rendering.
                             onlineTextureReady = false;
-                            return;
+                            return false;
                         } else if (textValue.isEmpty()) {
                             //Don't render since we don't have any text bound here.
                             onlineTextureReady = false;
-                            return;
+                            return false;
                         } else {
                             //No data at all.  Need to queue up a downloader for this texture.  Do so and skip rendering until it completes.
                             new ConnectorThread(textValue).run();
                             downloadingTextures.add(textValue);
                             onlineTextureReady = false;
-                            return;
+                            return false;
                         }
                         break;
                     }
@@ -280,7 +262,7 @@ public class RenderableModelObject {
 
             //If we aren't on the right pass for our main object, and we don't have lights, skip further calcs.
             if (renderable.isTranslucent != blendingEnabled && lightDef == null) {
-                return;
+                return false;
             }
 
             //If we are a light, get lightLevel for later.
@@ -297,50 +279,30 @@ public class RenderableModelObject {
                 //Active tread.  Do tread-path rendering instead of normal model.
                 renderable.setLightValue(entity.worldLightValue);
                 doTreadRendering((PartGroundDevice) entity, renderable, partialTicks);
-            } else {
-                //Set object states and render.
-                boolean isLitTexture = lightDef != null && lightLevel > 0 && !lightDef.emissive && !lightDef.isBeam;
-                if ((renderable.isTranslucent && blendingEnabled) || ((isLitTexture && !renderable.isTranslucent) ? (ConfigSystem.client.renderingSettings.lightsTransp.value == blendingEnabled) : (renderable.isTranslucent == blendingEnabled))) {
-                    if (lightDef != null && lightDef.isBeam) {
-                        //Model that's actually a beam, render it with beam lighting/blending. 
-                        renderable.setLightValue(entity.worldLightValue);
-                        renderable.setLightMode(ConfigSystem.client.renderingSettings.brightLights.value ? LightingMode.IGNORE_ALL_LIGHTING : LightingMode.NORMAL);
-                        renderable.setBlending(ConfigSystem.client.renderingSettings.blendedLights.value);
-                        renderable.setAlpha(Math.min((1 - entity.world.getLightBrightness(entity.position, false)) * lightLevel, 1));
-                        renderable.render();
-                    } else {
-                        //Do normal rendering.
-                        renderable.setLightValue(entity.worldLightValue);
-                        renderable.setLightMode(ConfigSystem.client.renderingSettings.brightLights.value && isLitTexture ? LightingMode.IGNORE_ALL_LIGHTING : LightingMode.NORMAL);
-                        renderable.render();
+            } else if (lightDef == null || !lightDef.isBeam) {
+                boolean isLitTexture = lightDef != null && lightLevel > 0 && !lightDef.emissive;
+                boolean surfaceBlended = renderable.isTranslucent || (isLitTexture && ConfigSystem.client.renderingSettings.lightsTransp.value);
+                if (surfaceBlended == blendingEnabled) {
+                    renderable.setLightValue(entity.worldLightValue);
+                    renderable.setLightMode(ConfigSystem.client.renderingSettings.brightLights.value && isLitTexture ? LightingMode.IGNORE_ALL_LIGHTING : LightingMode.NORMAL);
+                    renderable.render();
 
-                        //Render interior window if we have one.
-                        if (interiorWindowRenderable != null && ConfigSystem.client.renderingSettings.innerWindows.value) {
-                            interiorWindowRenderable.setLightValue(renderable.worldLightValue);
-                            interiorWindowRenderable.transform.set(renderable.transform);
-                            interiorWindowRenderable.render();
-                        }
+                    if (interiorWindowRenderable != null && ConfigSystem.client.renderingSettings.innerWindows.value) {
+                        interiorWindowRenderable.setLightValue(renderable.worldLightValue);
+                        interiorWindowRenderable.transform.set(renderable.transform);
+                        interiorWindowRenderable.render();
                     }
                 }
             }
 
-            //Check if we are a light that's not a beam.  If so, do light-specific rendering.
-            if (lightDef != null && !lightDef.isBeam) {
-                ColorRGB color = entity.lightColorValues.get(lightDef);
-                if (colorRenderable != null && lightLevel > 0) {
-                    //Color renderable might or might not be translucent depending on current alpha state.
-                    colorRenderable.setAlpha(lightLevel);
-                    if (blendingEnabled == colorRenderable.isTranslucent) {
-                        colorRenderable.setLightValue(renderable.worldLightValue);
-                        colorRenderable.setLightMode(ConfigSystem.client.renderingSettings.brightLights.value ? LightingMode.IGNORE_ALL_LIGHTING : LightingMode.IGNORE_ORIENTATION_LIGHTING);
-                        colorRenderable.setColor(color);
-                        colorRenderable.transform.set(renderable.transform);
-                        colorRenderable.render();
-                    }
+            //Solid emissive geometry is part of the model. Blended effects draw after its coatings.
+            if (lightDef != null && !lightDef.isBeam && !blendingEnabled) {
+                if (lightLevel > 0) {
+                    renderEmissive(entity, lightLevel, false);
                 }
 
                 //Dynamic light components hand their pose and brightness to the dynamic light system on the solid pass.
-                if (!blendingEnabled && dynamicComponents != null && DynamicLightSystem.getMode() != DynamicLightSystem.Mode.OFF) {
+                if (dynamicComponents != null && DynamicLightSystem.getMode() != DynamicLightSystem.Mode.OFF) {
                     if (dynamicLightOwner == null) {
                         dynamicLightOwner = DynamicLightSystem.getOwner(this, entity, lightDef, dynamicComponents);
                     }
@@ -352,21 +314,7 @@ public class RenderableModelObject {
                     }
                 }
 
-                //Flares and beams are always rendered on the blended pass since they need to do alpha blending.
-                if (blendingEnabled && lightLevel > 0) {
-                    //Light flares or beams detected on blended render pass.
-                    //First render all flares, then render all beams.
-                    float darkness = 1 - entity.world.getLightBrightness(entity.position, false);
-                    float blendableBrightness = Math.min(darkness * lightLevel, 1);
-                    if (blendableBrightness > 0) {
-                        renderFlare(flareRenderable, color, blendableBrightness);
-                        renderBeam(beamRenderable, color, blendableBrightness);
-                    }
-                    if (componentRenderables != null) {
-                        renderComponents(entity, color, darkness, lightLevel);
-                    }
-                }
-                if (!blendingEnabled && coverRenderable != null) {
+                if (coverRenderable != null) {
                     //Light cover detected on solid render pass.
                     coverRenderable.setLightValue(renderable.worldLightValue);
                     coverRenderable.setLightMode(ConfigSystem.client.renderingSettings.brightLights.value && lightLevel > 0 ? LightingMode.IGNORE_ALL_LIGHTING : LightingMode.NORMAL);
@@ -385,9 +333,52 @@ public class RenderableModelObject {
                     }
                 }
             }
+            return blendingEnabled && lightLevel > 0
+                    && (lightDef.isBeam || colorRenderable != null || flareRenderable != null || beamRenderable != null || componentRenderables != null);
         } else if (!blendingEnabled && dynamicLightOwner != null) {
             //Hidden by its visibility animations: its lamps go dark with it.
             dynamicLightOwner.hide();
+        }
+        return false;
+    }
+
+    /**Draws the effects for a visible light object already prepared in the blended surface pass.**/
+    public void renderLightEffects(AEntityD_Definable<?> entity) {
+        float lightLevel = getLightLevel(entity, lightDef);
+        float darkness = 1 - entity.world.getLightBrightness(entity.position, false);
+        if (lightDef.isBeam) {
+            if (treadPoints == null) {
+                renderable.setLightValue(entity.worldLightValue);
+                renderable.setLightMode(ConfigSystem.client.renderingSettings.brightLights.value ? LightingMode.IGNORE_ALL_LIGHTING : LightingMode.NORMAL);
+                renderable.setBlending(ConfigSystem.client.renderingSettings.blendedLights.value);
+                renderable.setAlpha(Math.min(darkness * lightLevel, 1));
+                renderable.render();
+            }
+            return;
+        }
+
+        renderEmissive(entity, lightLevel, true);
+        float brightness = Math.min(darkness * lightLevel, 1);
+        ColorRGB color = entity.lightColorValues.get(lightDef);
+        if (brightness > 0) {
+            renderFlare(flareRenderable, color, brightness);
+            renderBeam(beamRenderable, color, brightness);
+        }
+        if (componentRenderables != null) {
+            renderComponents(entity, color, darkness, lightLevel);
+        }
+    }
+
+    private void renderEmissive(AEntityD_Definable<?> entity, float lightLevel, boolean blendingEnabled) {
+        if (colorRenderable != null) {
+            colorRenderable.setAlpha(lightLevel);
+            if (blendingEnabled == colorRenderable.isTranslucent) {
+                colorRenderable.setLightValue(renderable.worldLightValue);
+                colorRenderable.setLightMode(ConfigSystem.client.renderingSettings.brightLights.value ? LightingMode.IGNORE_ALL_LIGHTING : LightingMode.IGNORE_ORIENTATION_LIGHTING);
+                colorRenderable.setColor(entity.lightColorValues.get(lightDef));
+                colorRenderable.transform.set(renderable.transform);
+                colorRenderable.render();
+            }
         }
     }
 
@@ -426,18 +417,60 @@ public class RenderableModelObject {
         }
     }
 
+    private TextureOverlayRenderable createTextureOverlay(String texture, int order, boolean bright) {
+        RenderableVertices vertices = getTextureOverlayVertexObject(sourceVertices);
+        RenderableData exterior = new RenderableData(vertices, texture);
+        RenderableData interior = isWindow ? new RenderableData(vertices.createBackface(), texture) : null;
+        configureTextureOverlay(exterior, order, bright);
+        if (interior != null) {
+            configureTextureOverlay(interior, order, bright);
+        }
+        return new TextureOverlayRenderable(exterior, interior);
+    }
+
+    private static void configureTextureOverlay(RenderableData layer, int order, boolean bright) {
+        layer.setTransucentOverride();
+        layer.setTextureClampToTransparent();
+        layer.setRenderingOrder(order);
+        if (bright) {
+            layer.setLightMode(LightingMode.IGNORE_ALL_LIGHTING);
+        }
+    }
+
+    public void renderPaintTexture(AEntityD_Definable<?> entity, TransformationMatrix transform, float partialTicks, String texture, int order, boolean beforeTranslucent) {
+        if (beforeTranslucent == hasBlendedSurface(entity) || !onlineTextureReady || !shouldRender(entity, true, partialTicks)) {
+            return;
+        }
+
+        while (paintRenderables.size() < order) {
+            paintRenderables.add(createTextureOverlay(texture, paintRenderables.size() + 1, false));
+        }
+        TextureOverlayRenderable overlay = paintRenderables.get(order - 1);
+        overlay.renderable.setTexture(texture);
+        overlay.renderable.setDrawBeforeTranslucent(beforeTranslucent);
+        if (overlay.interiorRenderable != null) {
+            overlay.interiorRenderable.setTexture(texture);
+            overlay.interiorRenderable.setDrawBeforeTranslucent(beforeTranslucent);
+        }
+        drawTextureOverlay(entity, transform, partialTicks, overlay, 1.0F, 0, 0);
+    }
+
+    private boolean hasBlendedSurface(AEntityD_Definable<?> entity) {
+        return sourceVertices.isTranslucent || renderable.isTranslucent || (lightDef != null && !lightDef.emissive
+                && ConfigSystem.client.renderingSettings.lightsTransp.value && getLightLevel(entity, lightDef) > 0);
+    }
+
     /**
      * Renders one entity-wide texture overlay over this model object.  The owning entity calls
      * this from the last JSON entry back to entry zero so lower layers are composited first.
      */
-    public void renderTextureOverlay(AEntityD_Definable<?> entity, TransformationMatrix transform, boolean blendingEnabled, float partialTicks, int overlayIndex) {
-        //Overlay textures always use alpha compositing, so they only belong on the blended pass.
-        if (!blendingEnabled || textureOverlayRenderables == null || !onlineTextureReady || overlayIndex < 0 || overlayIndex >= textureOverlayRenderables.size()) {
+    public void renderTextureOverlay(AEntityD_Definable<?> entity, TransformationMatrix transform, float partialTicks, int overlayIndex, int paintLayerCount) {
+        if (textureOverlayRenderables == null || overlayIndex >= textureOverlayRenderables.size() || !onlineTextureReady) {
             return;
         }
 
         //The layer follows the owning model object's visibility and physical animations.
-        if (!shouldRender(entity, blendingEnabled, partialTicks)) {
+        if (!shouldRender(entity, true, partialTicks)) {
             return;
         }
 
@@ -451,30 +484,41 @@ public class RenderableModelObject {
         }
 
         float alpha = overlayDef.blendedAnimations && overlaySwitchbox != null ? overlaySwitchbox.getVisibilityAlpha() : 1.0F;
-        if (objectDef != null && objectDef.blendedAnimations) {
+        double translationX = overlaySwitchbox != null ? overlaySwitchbox.translation.x : 0.0D;
+        double translationY = overlaySwitchbox != null ? overlaySwitchbox.translation.y : 0.0D;
+        TextureOverlayRenderable overlay = textureOverlayRenderables.get(overlayIndex);
+        int order = paintLayerCount + textureOverlayRenderables.size() - overlayIndex;
+        overlay.renderable.setRenderingOrder(order);
+        if (overlay.interiorRenderable != null) {
+            overlay.interiorRenderable.setRenderingOrder(order);
+        }
+        drawTextureOverlay(entity, transform, partialTicks, overlay, alpha,
+                overlayDef.centerPoint.x + translationX, overlayDef.centerPoint.y + translationY);
+    }
+
+    private void drawTextureOverlay(AEntityD_Definable<?> entity, TransformationMatrix transform, float partialTicks, TextureOverlayRenderable overlay, float alpha, double x, double y) {
+        if (objectDef != null && objectDef.blendedAnimations && switchbox != null && switchbox.lastVisibilityClock != null) {
             alpha *= getBlendedAlpha();
         }
         if (alpha <= 0.0F) {
             return;
         }
 
-        TextureOverlayRenderable overlay = textureOverlayRenderables.get(overlayIndex);
         overlay.renderable.setAlpha(alpha);
         overlay.renderable.setLightValue(entity.worldLightValue);
 
         //The JSON coordinate system is visual texture space: +X is right and +Y is down.
         //Sampling offsets use the inverse sign so the artwork itself moves in that direction.
-        double translationX = overlaySwitchbox != null ? overlaySwitchbox.translation.x : 0.0D;
-        double translationY = overlaySwitchbox != null ? overlaySwitchbox.translation.y : 0.0D;
-        float textureOffsetU = (float) (-(overlayDef.centerPoint.x + translationX) / overlay.textureWidth);
-        float textureOffsetV = (float) (-(overlayDef.centerPoint.y + translationY) / overlay.textureHeight);
+        int[] dimensions = getTextureDimensions(overlay.renderable.texture);
+        float textureOffsetU = (float) (-x / dimensions[0]);
+        float textureOffsetV = (float) (-y / dimensions[1]);
         float textureScaleU = 1.0F;
         float textureScaleV = 1.0F;
         String normalTexture = entity.getTexture();
         if (!isOnlineTexture && normalTexture != null && !RenderableData.GLOBAL_TEXTURE_NAME.equals(normalTexture)) {
             int[] normalTextureDimensions = getTextureDimensions(normalTexture);
-            textureScaleU = normalTextureDimensions[0] / (float) overlay.textureWidth;
-            textureScaleV = normalTextureDimensions[1] / (float) overlay.textureHeight;
+            textureScaleU = normalTextureDimensions[0] / (float) dimensions[0];
+            textureScaleV = normalTextureDimensions[1] / (float) dimensions[1];
         }
         overlay.renderable.setTextureScale(textureScaleU, textureScaleV);
         overlay.renderable.setTextureOffset(textureOffsetU, textureOffsetV);
@@ -506,13 +550,9 @@ public class RenderableModelObject {
     public void destroy() {
         renderable.destroy();
         if (textureOverlayRenderables != null) {
-            textureOverlayRenderables.forEach(overlay -> {
-                overlay.renderable.destroy();
-                if (overlay.interiorRenderable != null) {
-                    overlay.interiorRenderable.destroy();
-                }
-            });
+            textureOverlayRenderables.forEach(TextureOverlayRenderable::destroy);
         }
+        paintRenderables.forEach(TextureOverlayRenderable::destroy);
         if (dynamicLightOwner != null) {
             DynamicLightSystem.removeOwner(this);
             dynamicLightOwner = null;
@@ -1256,14 +1296,16 @@ public class RenderableModelObject {
     private static class TextureOverlayRenderable {
         private final RenderableData renderable;
         private final RenderableData interiorRenderable;
-        private final int textureWidth;
-        private final int textureHeight;
-
-        private TextureOverlayRenderable(RenderableData renderable, RenderableData interiorRenderable, int textureWidth, int textureHeight) {
+        private TextureOverlayRenderable(RenderableData renderable, RenderableData interiorRenderable) {
             this.renderable = renderable;
             this.interiorRenderable = interiorRenderable;
-            this.textureWidth = textureWidth;
-            this.textureHeight = textureHeight;
+        }
+
+        private void destroy() {
+            renderable.destroy();
+            if (interiorRenderable != null) {
+                interiorRenderable.destroy();
+            }
         }
     }
 

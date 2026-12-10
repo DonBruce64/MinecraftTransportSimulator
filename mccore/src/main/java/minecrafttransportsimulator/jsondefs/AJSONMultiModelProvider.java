@@ -1,8 +1,11 @@
 package minecrafttransportsimulator.jsondefs;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import minecrafttransportsimulator.jsondefs.JSONPaintGroup.PaintDefinition;
 import minecrafttransportsimulator.packloading.JSONParser.JSONDescription;
 import minecrafttransportsimulator.packloading.JSONParser.JSONRequired;
 import minecrafttransportsimulator.packloading.PackResourceLoader;
@@ -14,6 +17,38 @@ public abstract class AJSONMultiModelProvider extends AJSONItem {
     @JSONRequired
     @JSONDescription("A list of definitions for this content.  Each definition is simply a variant of a different texture on the same model, with potentially different names/descriptions/materials/etc.  If a component uses definitions, then you will need to specify at least one, even if the component only has one variant.  Also note that anything that has a definitions section is able to be added to dynamically via a skin.")
     public List<JSONSubDefinition> definitions;
+
+    @JSONDescription("Optional independent paint groups. The first group renders above all later groups. These choices do not create items.")
+    public List<JSONPaintGroup> subDefinitions;
+
+    public List<JSONPaintGroup> getPaintGroups() {
+        return subDefinitions != null ? subDefinitions : Collections.emptyList();
+    }
+
+    public JSONPaintGroup getPaintGroup(String key) {
+        for (JSONPaintGroup group : getPaintGroups()) {
+            if (group.getKey().equals(key)) {
+                return group;
+            }
+        }
+        return null;
+    }
+
+    /**Returns the factory paint selections in group priority order.**/
+    public Map<JSONPaintGroup, PaintDefinition> getDefaultPaintOptions(JSONSubDefinition basePaint) {
+        if (basePaint.defaultSubDefinitions == null || basePaint.defaultSubDefinitions.isEmpty()) {
+            return Collections.emptyMap();
+        }
+
+        Map<JSONPaintGroup, PaintDefinition> options = new LinkedHashMap<>();
+        for (JSONPaintGroup group : getPaintGroups()) {
+            PaintDefinition option = group.getDefinition(basePaint.defaultSubDefinitions.get(group.getKey()));
+            if (option != null) {
+                options.put(group, option);
+            }
+        }
+        return options;
+    }
 
     @JSONDescription("A mapping of constant-value variable names to values.  These variables will be added into the listing of active variables the moment the JSON is loaded. Note that they CAN be over-written if referenced as such, so keep this in mind.")
     public Map<String, Double> constantValues;
@@ -54,10 +89,11 @@ public abstract class AJSONMultiModelProvider extends AJSONItem {
     public String getTextureLocation(JSONSubDefinition subDefinition, int textureIndex) {
         switch (rendering.modelType) {
             case OBJ:
-                if (textureIndex > 0 && textureIndex > subDefinition.textureNames.size()) {
-                    throw new IllegalArgumentException(packID + ":" + systemName + subDefinition.subName + " tried to get texture number " + (textureIndex + 1) + " for a dynamic texture, but there are only " + subDefinition.textureNames.size() + " entries in the list.  Report this to the pack author!");
+                if (subDefinition.textureNames == null || subDefinition.textureNames.isEmpty()) {
+                    return PackResourceLoader.getPackResource(this, ResourceType.PNG, systemName + subDefinition.subName);
                 }
-                return PackResourceLoader.getPackResource(this, ResourceType.PNG, subDefinition.textureNames != null ? subDefinition.textureNames.get(textureIndex) : systemName + subDefinition.subName);
+                int index = textureIndex >= 0 && textureIndex < subDefinition.textureNames.size() ? textureIndex : 0;
+                return PackResourceLoader.getPackResource(this, ResourceType.PNG, subDefinition.textureNames.get(index));
             case LITTLETILES:
                 return RenderableData.GLOBAL_TEXTURE_NAME;
             case NONE:

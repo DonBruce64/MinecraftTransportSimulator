@@ -356,8 +356,8 @@ public class InterfaceRender implements IInterfaceRender {
     }
 
     /**
-     * Builds and draws this frame's dynamic lights.  Called after the solid models are drawn and before IV's blended
-     * pass, once a frame, with the world render's camera still on the GL matrix stack.
+     * Builds and draws this frame's dynamic lights between the coated surfaces and blended light effects,
+     * once a frame, with the world render's camera still on the GL matrix stack.
      * <p>
      * The camera matrix of 1.12.2 is not rotation alone: it carries the third person distance, the eye height and
      * view bobbing as a translation in eye space ({@code eye = R * (p - feet) + t}).  The camera sits at

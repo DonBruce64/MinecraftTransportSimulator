@@ -1,7 +1,9 @@
 package minecrafttransportsimulator.guis.instances;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import minecrafttransportsimulator.baseclasses.ColorRGB;
 import minecrafttransportsimulator.entities.components.AEntityD_Definable;
@@ -19,8 +21,11 @@ import minecrafttransportsimulator.items.instances.ItemVehicle;
 import minecrafttransportsimulator.jsondefs.AJSONItem;
 import minecrafttransportsimulator.jsondefs.AJSONMultiModelProvider;
 import minecrafttransportsimulator.jsondefs.JSONCraftingBench;
+import minecrafttransportsimulator.jsondefs.JSONPaintGroup;
+import minecrafttransportsimulator.jsondefs.JSONPaintGroup.PaintDefinition;
 import minecrafttransportsimulator.jsondefs.JSONPartDefinition;
 import minecrafttransportsimulator.jsondefs.JSONPoleComponent;
+import minecrafttransportsimulator.jsondefs.JSONSubDefinition;
 import minecrafttransportsimulator.jsondefs.JSONVehicle;
 import minecrafttransportsimulator.mcinterface.IWrapperPlayer;
 import minecrafttransportsimulator.mcinterface.InterfaceManager;
@@ -481,9 +486,32 @@ public class GUIPartBench extends AGUIBase {
         //Enable render based on what component we have.
         boolean isPartWithVehicleTexture = currentItem instanceof AItemPart && ((AItemPart) currentItem).subDefinition.useVehicleTexture;
         boolean isPartWithBuiltinTexture = currentItem instanceof AItemPart && ((AItemPart) currentItem).definition.generic.benchTexture != null;
+        modelRender.textureOverlays = Collections.emptyList();
         if (currentItem instanceof AItemSubTyped && (!isPartWithVehicleTexture || isPartWithBuiltinTexture)) {
-            modelRender.modelLocation = ((AItemSubTyped<?>) currentItem).definition.getModelLocation(((AItemSubTyped<?>) currentItem).subDefinition);
-            modelRender.textureLocation = isPartWithBuiltinTexture ? PackResourceLoader.getPackResource(currentItem.definition, ResourceType.PNG, ((AItemPart) currentItem).definition.generic.benchTexture) : ((AItemSubTyped<?>) currentItem).definition.getTextureLocation(((AItemSubTyped<?>) currentItem).subDefinition, 0);
+            AItemSubTyped<?> item = (AItemSubTyped<?>) currentItem;
+            JSONSubDefinition basePaint = item.subDefinition;
+            JSONSubDefinition modelPaint = basePaint;
+            if (!viewingRepair) {
+                Map<JSONPaintGroup, PaintDefinition> defaults = item.definition.getDefaultPaintOptions(basePaint);
+                if (!defaults.isEmpty()) {
+                    List<String> textures = new ArrayList<>();
+                    for (Map.Entry<JSONPaintGroup, PaintDefinition> entry : defaults.entrySet()) {
+                        PaintDefinition option = entry.getValue();
+                        if (modelPaint == basePaint && option.modelName != null) {
+                            modelPaint = option;
+                        }
+                        String texture = entry.getKey().getTextureLocation(item.definition, option, 0);
+                        if (texture != null) {
+                            textures.add(texture);
+                        }
+                    }
+                    modelRender.textureOverlays = textures;
+                }
+            }
+            modelRender.modelLocation = item.definition.getModelLocation(modelPaint);
+            modelRender.textureLocation = isPartWithBuiltinTexture
+                    ? PackResourceLoader.getPackResource(item.definition, ResourceType.PNG, ((AItemPart) item).definition.generic.benchTexture)
+                    : item.definition.getTextureLocation(basePaint, 0);
             itemRender.stack = null;
             //Don't spin signs.  That gets annoying.
             modelRender.spin = !(currentItem.definition instanceof JSONPoleComponent && ((JSONPoleComponent) currentItem.definition).pole.type.equals(PoleComponentType.SIGN));

@@ -2,6 +2,7 @@ package minecrafttransportsimulator.rendering;
 
 import java.nio.FloatBuffer;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -103,7 +104,7 @@ public abstract class AModelParser {
      * are assured to be turned into one of the objects in the returned list.
      */
     public static List<RenderableModelObject> generateRenderables(AEntityD_Definable<?> entity) {
-        String modelLocation = entity.definition.getModelLocation(entity.subDefinition);
+        String modelLocation = entity.getModelLocation(entity.subDefinition, Collections.emptyMap());
         List<RenderableModelObject> modelObjects = new ArrayList<>();
         for (RenderableVertices parsedObject : parseModel(modelLocation, true)) {
             modelObjects.add(new RenderableModelObject(entity, parsedObject));

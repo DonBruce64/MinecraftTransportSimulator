@@ -58,9 +58,10 @@ public abstract class WorldRendererMixin {
         if (ConfigSystem.settings.general.forceRenderLastSolid.value) {
             InterfaceRender.doRenderCall(pMatrixStack, irendertypebuffer$impl, false, pPartialTicks);
         }
-        //Dynamic lights go over the finished world and IV's solid pass, under IV's blended pass.
-        InterfaceRender.renderDynamicLightFrame(pMatrixStack.last().pose(), pProjection, pActiveRenderInfo, pPartialTicks);
+        //Deferred lighting sees the finished surfaces, including paint and texture overlays.
         InterfaceRender.doRenderCall(pMatrixStack, irendertypebuffer$impl, true, pPartialTicks);
+        InterfaceRender.renderDynamicLightFrame(pMatrixStack.last().pose(), pProjection, pActiveRenderInfo, pPartialTicks);
+        InterfaceRender.doRenderLightEffects(pMatrixStack, irendertypebuffer$impl, pPartialTicks);
     }
 
     /**

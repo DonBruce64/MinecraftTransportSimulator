@@ -6,6 +6,7 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -37,6 +38,8 @@ import minecrafttransportsimulator.jsondefs.JSONAnimationDefinition;
 import minecrafttransportsimulator.jsondefs.JSONCameraObject;
 import minecrafttransportsimulator.jsondefs.JSONLight;
 import minecrafttransportsimulator.jsondefs.JSONLight.JSONLightBlendableComponent;
+import minecrafttransportsimulator.jsondefs.JSONPaintGroup;
+import minecrafttransportsimulator.jsondefs.JSONPaintGroup.PaintDefinition;
 import minecrafttransportsimulator.jsondefs.JSONParticle;
 import minecrafttransportsimulator.jsondefs.JSONRendering.ModelType;
 import minecrafttransportsimulator.jsondefs.JSONSound;
@@ -77,6 +80,8 @@ public abstract class AEntityD_Definable<JSONDefinition extends AJSONMultiModelP
      * The current sub-definition for this entity.
      */
     public JSONSubDefinition subDefinition;
+    private final Map<String, String> paintSelections = new HashMap<>();
+    public static final String PAINT_SELECTIONS_TAG = "paintSelections";
 
     /**
      * The current texture index for this entity.
@@ -172,6 +177,7 @@ public abstract class AEntityD_Definable<JSONDefinition extends AJSONMultiModelP
      * Object lists for models parsed for this entity.
      **/
     private List<RenderableModelObject> objectList;
+    private final List<RenderableModelObject> blendedLightObjects = new ArrayList<>();
 
     /**
      * List of players interacting with this entity via a GUI.
@@ -262,6 +268,8 @@ public abstract class AEntityD_Definable<JSONDefinition extends AJSONMultiModelP
         addVariable(this.repaintedVar = new ComputedVariable(this, "repainted"));
         addVariable(this.repairedVar = new ComputedVariable(this, REPAIRED_NAME, data));
         performCommonConstructionWork();
+
+        initializePaintSelections(data);
     }
 
     /**
@@ -275,6 +283,25 @@ public abstract class AEntityD_Definable<JSONDefinition extends AJSONMultiModelP
         addVariable(this.repaintedVar = new ComputedVariable(this, "repainted"));
         addVariable(this.repairedVar = new ComputedVariable(this, REPAIRED_NAME));
         performCommonConstructionWork();
+        initializePaintSelections(null);
+    }
+
+    private void initializePaintSelections(IWrapperNBT data) {
+        IWrapperNBT savedPaint = data != null ? data.getData(PAINT_SELECTIONS_TAG) : null;
+        if (savedPaint != null) {
+            for (JSONPaintGroup group : definition.getPaintGroups()) {
+                PaintDefinition option = group.getDefinition(savedPaint.getString(group.getKey()));
+                if (option != null) {
+                    paintSelections.put(group.getKey(), option.subName);
+                }
+            }
+        } else if (data == null || (!data.hasKey("packID") && !data.hasKey(UNIQUE_UUID_TAG_NAME)
+                && !data.getBoolean(AEntityF_Multipart.SPAWNED_DEFAULT_PARTS_TAG))) {
+            //Older saved entities carry a pack identity or UUID. Packed multipart items strip
+            //both, but retain the flag recording that their default parts were already spawned.
+            definition.getDefaultPaintOptions(subDefinition).forEach((group, option) -> paintSelections.put(group.getKey(), option.subName));
+        }
+        restorePaintConstants();
     }
 
     private void performCommonConstructionWork() {
@@ -515,11 +542,112 @@ public abstract class AEntityD_Definable<JSONDefinition extends AJSONMultiModelP
                 
                 //Set cached item and re-init animations.
                 cachedItem = PackParser.getItem(definition.packID, definition.systemName, subDefinition.subName);
+                restorePaintConstants();
                 resetModelsAndAnimations();
                 return;
             }
         }
         throw new IllegalArgumentException("Tried to get the definition for an object of subName:" + newSubDefName + ".  But that isn't a valid subName for the object:" + definition.packID + ":" + definition.systemName + ".  Report this to the pack author as this is a missing JSON component!");
+    }
+
+    public PaintDefinition getPaintOption(JSONPaintGroup group) {
+        return group.getDefinition(paintSelections.get(group.getKey()));
+    }
+
+    public void setPaintOption(JSONPaintGroup group, PaintDefinition option) {
+        PaintDefinition previous = getPaintOption(group);
+        if (previous != option) {
+            setPaintConstants(previous, false);
+            if (option != null) {
+                paintSelections.put(group.getKey(), option.subName);
+            } else {
+                paintSelections.remove(group.getKey());
+            }
+            //Restore constants shared with the base paint or another active group.
+            setPaintConstants(subDefinition, true);
+            restorePaintConstants();
+            resetModelsAndAnimations();
+        }
+    }
+
+    private void restorePaintConstants() {
+        for (JSONPaintGroup group : definition.getPaintGroups()) {
+            setPaintConstants(getPaintOption(group), true);
+        }
+    }
+
+    private void setPaintConstants(JSONSubDefinition paint, boolean active) {
+        if (paint != null && paint.constants != null) {
+            for (String constant : paint.constants) {
+                getOrCreateVariable(constant).setActive(active, false);
+            }
+        }
+    }
+
+    public String getModelLocation(JSONSubDefinition basePaint, Map<JSONPaintGroup, PaintDefinition> previewOptions) {
+        for (JSONPaintGroup group : definition.getPaintGroups()) {
+            PaintDefinition option = previewOptions.getOrDefault(group, getPaintOption(group));
+            if (option != null && option.modelName != null) {
+                return definition.getModelLocation(option);
+            }
+        }
+        return definition.getModelLocation(basePaint);
+    }
+
+    public String getPartTone(int index) {
+        for (JSONPaintGroup group : definition.getPaintGroups()) {
+            PaintDefinition option = getPaintOption(group);
+            if (option != null && option.partTones != null && option.partTones.size() >= index) {
+                return option.partTones.get(index - 1);
+            }
+        }
+        return subDefinition.partTones != null && subDefinition.partTones.size() >= index ? subDefinition.partTones.get(index - 1) : null;
+    }
+
+    public String getInventoryTexture() {
+        for (JSONPaintGroup group : definition.getPaintGroups()) {
+            PaintDefinition option = getPaintOption(group);
+            if (option != null && option.inventoryTexture != null) {
+                return option.inventoryTexture;
+            }
+        }
+        return subDefinition.inventoryTexture;
+    }
+
+    protected AEntityD_Definable<?> getInheritedPaintSource(JSONSubDefinition basePaint, Map<JSONPaintGroup, PaintDefinition> previewOptions) {
+        return null;
+    }
+
+    protected boolean usesVehicleTexture(JSONSubDefinition basePaint, Map<JSONPaintGroup, PaintDefinition> previewOptions) {
+        for (JSONPaintGroup group : definition.getPaintGroups()) {
+            PaintDefinition option = previewOptions.getOrDefault(group, getPaintOption(group));
+            if (option != null && option.useVehicleTexture) {
+                return true;
+            }
+        }
+        return basePaint.useVehicleTexture;
+    }
+
+    public List<String> getPaintTextures(JSONSubDefinition basePaint, Map<JSONPaintGroup, PaintDefinition> previewOptions) {
+        AEntityD_Definable<?> inheritedPaint = getInheritedPaintSource(basePaint, previewOptions);
+        if (inheritedPaint == null && definition.getPaintGroups().isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        List<String> textures = new ArrayList<>();
+        for (JSONPaintGroup group : definition.getPaintGroups()) {
+            PaintDefinition option = previewOptions.getOrDefault(group, getPaintOption(group));
+            if (option != null) {
+                String texture = group.getTextureLocation(definition, option, getTextureIndex());
+                if (texture != null) {
+                    textures.add(texture);
+                }
+            }
+        }
+        if (inheritedPaint != null) {
+            textures.addAll(inheritedPaint.getPaintTextures(inheritedPaint.subDefinition, Collections.emptyMap()));
+        }
+        return textures;
     }
 
     @Override
@@ -544,7 +672,11 @@ public abstract class AEntityD_Definable<JSONDefinition extends AJSONMultiModelP
      * The default is to just return our item without data, but this is not assured if this function is overridden.
      */
     public IWrapperItemStack getStack() {
-        return cachedItem.getNewStack(null);
+        IWrapperNBT stackData = shouldSavePaintSelections() ? InterfaceManager.coreInterface.getNewNBTWrapper() : null;
+        if (stackData != null) {
+            savePaintSelections(stackData);
+        }
+        return cachedItem.getNewStack(stackData);
     }
 
     /**
@@ -561,7 +693,15 @@ public abstract class AEntityD_Definable<JSONDefinition extends AJSONMultiModelP
      * operation!  By default this returns the JSON-defined texture, though the model parser may override this.
      */
     public String getTexture() {
-        return definition.getTextureLocation(subDefinition, (int) textureIndexVar.currentValue);
+        return getPreviewTexture(subDefinition, Collections.emptyMap());
+    }
+
+    public String getPreviewTexture(JSONSubDefinition basePaint, Map<JSONPaintGroup, PaintDefinition> previewOptions) {
+        return definition.getTextureLocation(basePaint, getTextureIndex());
+    }
+
+    public int getTextureIndex() {
+        return (int) textureIndexVar.currentValue;
     }
 
     /**
@@ -579,7 +719,13 @@ public abstract class AEntityD_Definable<JSONDefinition extends AJSONMultiModelP
      * If a color exists at the index, it is returned.  If not, then the passed-in color is returned.
      */
     public ColorRGB getTextColor(int index, ColorRGB defaultColor) {
-        if (index != 0) {
+        if (index > 0) {
+            for (JSONPaintGroup group : definition.getPaintGroups()) {
+                PaintDefinition option = getPaintOption(group);
+                if (option != null && option.secondaryTextColors != null && option.secondaryTextColors.size() >= index) {
+                    return option.secondaryTextColors.get(index - 1);
+                }
+            }
             if (subDefinition.secondaryTextColors != null && subDefinition.secondaryTextColors.size() >= index) {
                 return subDefinition.secondaryTextColors.get(index - 1);
             } else {
@@ -1523,15 +1669,27 @@ public abstract class AEntityD_Definable<JSONDefinition extends AJSONMultiModelP
             objectList = AModelParser.generateRenderables(this);
         }
 
-        //Render model object individually.
-        objectList.forEach(modelObject -> modelObject.render(this, transform, blendingEnabled, partialTicks));
+        List<String> paintTextures = blendingEnabled ? getPaintTextures(subDefinition, Collections.emptyMap()) : Collections.emptyList();
+        //Coat the opaque body before translucent model geometry is composited over it.
+        renderPaintTextures(transform, partialTicks, paintTextures, true);
+        if (blendingEnabled) {
+            blendedLightObjects.clear();
+        }
+        for (RenderableModelObject modelObject : objectList) {
+            if (modelObject.render(this, transform, blendingEnabled, partialTicks)) {
+                blendedLightObjects.add(modelObject);
+            }
+        }
 
-        //Render texture layers from the last entry to the first.  Entry zero is therefore
-        //submitted last and is guaranteed to be the top-most overlay.
-        if (definition.rendering.textureOverlays != null) {
-            for (int overlayIndex = definition.rendering.textureOverlays.size() - 1; overlayIndex >= 0; --overlayIndex) {
-                final int index = overlayIndex;
-                objectList.forEach(modelObject -> modelObject.renderTextureOverlay(this, transform, blendingEnabled, partialTicks, index));
+        if (blendingEnabled) {
+            renderPaintTextures(transform, partialTicks, paintTextures, false);
+
+            //Submit animated texture overlays above paint. Both lists are drawn from back to front.
+            if (definition.rendering.textureOverlays != null) {
+                for (int overlayIndex = definition.rendering.textureOverlays.size() - 1; overlayIndex >= 0; --overlayIndex) {
+                    int index = overlayIndex;
+                    objectList.forEach(modelObject -> modelObject.renderTextureOverlay(this, transform, partialTicks, index, paintTextures.size()));
+                }
             }
         }
 
@@ -1557,6 +1715,27 @@ public abstract class AEntityD_Definable<JSONDefinition extends AJSONMultiModelP
     }
 
     @Override
+    public boolean hasLightEffects() {
+        return isValid && !blendedLightObjects.isEmpty();
+    }
+
+    @Override
+    public void renderLightEffects() {
+        for (RenderableModelObject modelObject : blendedLightObjects) {
+            modelObject.renderLightEffects(this);
+        }
+        blendedLightObjects.clear();
+    }
+
+    private void renderPaintTextures(TransformationMatrix transform, float partialTicks, List<String> paintTextures, boolean beforeTranslucent) {
+        for (int index = paintTextures.size() - 1; index >= 0; --index) {
+            String texture = paintTextures.get(index);
+            int order = paintTextures.size() - index;
+            objectList.forEach(modelObject -> modelObject.renderPaintTexture(this, transform, partialTicks, texture, order, beforeTranslucent));
+        }
+    }
+
+    @Override
     protected boolean disableModelRendering() {
         //Don't render if we don't have a model.
         return definition.rendering.modelType == ModelType.NONE;
@@ -1566,6 +1745,7 @@ public abstract class AEntityD_Definable<JSONDefinition extends AJSONMultiModelP
      * Called externally to reset all caches for all objects and animations on this entity.
      */
     public void resetModelsAndAnimations() {
+        blendedLightObjects.clear();
         if (definition.rendering.modelType != ModelType.NONE) {
             if (objectList != null) {
                 objectList.forEach(object -> object.destroy());
@@ -1578,6 +1758,7 @@ public abstract class AEntityD_Definable<JSONDefinition extends AJSONMultiModelP
     public IWrapperNBT save(IWrapperNBT data) {
         super.save(data);
         data.setPackItem(definition, subDefinition.subName);
+        savePaintSelections(data);
         text.entrySet().forEach(textEntry -> data.setString("text" + textEntry.getKey().fieldName, textEntry.getValue()));
         List<String> savedNames = new ArrayList<>();
         computedVariables.values().forEach(variable -> {
@@ -1595,6 +1776,21 @@ public abstract class AEntityD_Definable<JSONDefinition extends AJSONMultiModelP
             data.setData("lastOpenedItem", itemData);
         }
         return data;
+    }
+
+    private boolean shouldSavePaintSelections() {
+        //An empty saved compound preserves an explicit None on a variant with default paint.
+        return !paintSelections.isEmpty() || (subDefinition.defaultSubDefinitions != null && !subDefinition.defaultSubDefinitions.isEmpty());
+    }
+
+    private void savePaintSelections(IWrapperNBT data) {
+        if (!shouldSavePaintSelections()) {
+            data.deleteEntry(PAINT_SELECTIONS_TAG);
+        } else {
+            IWrapperNBT paintData = InterfaceManager.coreInterface.getNewNBTWrapper();
+            paintSelections.forEach(paintData::setString);
+            data.setData(PAINT_SELECTIONS_TAG, paintData);
+        }
     }
 
     /**
