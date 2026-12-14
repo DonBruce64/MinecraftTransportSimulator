@@ -15,11 +15,13 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL14;
 
 import minecrafttransportsimulator.entities.components.AEntityC_Renderable;
 import minecrafttransportsimulator.items.components.AItemBase;
 import minecrafttransportsimulator.items.components.AItemPack;
 import minecrafttransportsimulator.mcinterface.InterfaceManager;
+import minecrafttransportsimulator.rendering.dynamiclight.DynamicLightSystem;
 import minecrafttransportsimulator.packloading.PackParser;
 import minecrafttransportsimulator.packloading.PackResourceLoader;
 import minecrafttransportsimulator.packloading.PackResourceLoader.ResourceType;
@@ -97,6 +99,20 @@ public class InterfaceEventsModelLoader {
                             InterfaceRender.setCapturingBodies(true);
                         }
 
+                        //Shader packs can enter Forge's blended entity pass with their own blend and depth state.
+                        boolean shaderBlendedPass = blendingEnabled && DynamicLightSystem.isShaderPackActive();
+                        boolean previousBlend = shaderBlendedPass && GL11.glIsEnabled(GL11.GL_BLEND);
+                        boolean previousDepthMask = shaderBlendedPass && GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
+                        int previousSrcRgb = shaderBlendedPass ? GL11.glGetInteger(GL14.GL_BLEND_SRC_RGB) : 0;
+                        int previousDstRgb = shaderBlendedPass ? GL11.glGetInteger(GL14.GL_BLEND_DST_RGB) : 0;
+                        int previousSrcAlpha = shaderBlendedPass ? GL11.glGetInteger(GL14.GL_BLEND_SRC_ALPHA) : 0;
+                        int previousDstAlpha = shaderBlendedPass ? GL11.glGetInteger(GL14.GL_BLEND_DST_ALPHA) : 0;
+                        if (shaderBlendedPass) {
+                            GlStateManager.enableBlend();
+                            GlStateManager.depthMask(false);
+                            GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA);
+                        }
+
                         //Use smooth shading for model rendering.
                         GL11.glShadeModel(GL11.GL_SMOOTH);
                         //Enable normal re-scaling for model rendering.
@@ -126,6 +142,13 @@ public class InterfaceEventsModelLoader {
                         GlStateManager.disableRescaleNormal();
                         if (blendingEnabled) {
                             GlStateManager.alphaFunc(GL11.GL_GREATER, 0.1F);
+                        }
+                        if (shaderBlendedPass) {
+                            GlStateManager.tryBlendFuncSeparate(previousSrcRgb, previousDstRgb, previousSrcAlpha, previousDstAlpha);
+                            GlStateManager.depthMask(previousDepthMask);
+                            if (!previousBlend) {
+                                GlStateManager.disableBlend();
+                            }
                         }
                     }
                 }
