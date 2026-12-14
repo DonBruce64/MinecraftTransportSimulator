@@ -5,20 +5,15 @@ import java.util.Locale;
 import minecrafttransportsimulator.baseclasses.AnimationSwitchbox;
 import minecrafttransportsimulator.baseclasses.BlockHitResult;
 import minecrafttransportsimulator.baseclasses.BoundingBox;
-import minecrafttransportsimulator.baseclasses.BoundingBoxHitResult;
-import minecrafttransportsimulator.baseclasses.EntityInteractResult;
 import minecrafttransportsimulator.baseclasses.Point3D;
 import minecrafttransportsimulator.baseclasses.RotationMatrix;
 import minecrafttransportsimulator.entities.components.AEntityB_Existing;
-import minecrafttransportsimulator.entities.components.AEntityF_Multipart;
 import minecrafttransportsimulator.entities.instances.EntityPlayerGun;
 import minecrafttransportsimulator.entities.instances.PartSeat;
 import minecrafttransportsimulator.jsondefs.JSONCameraObject;
-import minecrafttransportsimulator.jsondefs.JSONCollisionGroup.CollisionType;
 import minecrafttransportsimulator.jsondefs.JSONPotionEffect;
 import minecrafttransportsimulator.jsondefs.JSONPotionEffect.PotionDefaults;
 import minecrafttransportsimulator.mcinterface.AWrapperWorld;
-import minecrafttransportsimulator.mcinterface.IWrapperEntity;
 import minecrafttransportsimulator.mcinterface.IWrapperPlayer;
 import minecrafttransportsimulator.mcinterface.InterfaceManager;
 import minecrafttransportsimulator.packets.instances.PacketCameraShake;
@@ -186,7 +181,7 @@ public class CameraSystem {
                 int cameraZoomRequired = 4 - InterfaceManager.clientInterface.getCameraDefaultZoom() + sittingSeat.zoomLevel;
                 cameraOffset.set(0, 0, cameraMode == CameraMode.THIRD_PERSON ? -cameraZoomRequired : cameraZoomRequired).rotate(cameraRotation);
                 cameraAdjustedPosition.add(cameraOffset);
-                applyCameraCollision(player, cameraCollisionStart, cameraAdjustedPosition, sittingSeat.vehicleOn);
+                clipCameraToBlocks(player.getWorld(), cameraCollisionStart, cameraAdjustedPosition);
             }
             return true;
         } else {
@@ -216,39 +211,20 @@ public class CameraSystem {
         cameraProvider.riderCameraInputOrientation.updateToAngles();
     }
 
-    private static void applyCameraCollision(IWrapperPlayer player, Point3D startPoint, Point3D cameraAdjustedPosition, AEntityF_Multipart<?> multipartToIgnore) {
+    private static void clipCameraToBlocks(AWrapperWorld world, Point3D startPoint, Point3D cameraAdjustedPosition) {
         cameraCollisionVector.set(cameraAdjustedPosition).subtract(startPoint);
         double desiredDistance = cameraCollisionVector.length();
         if (desiredDistance < 0.001D) {
             return;
         }
 
-        AWrapperWorld world = player.getWorld();
-        double closestDistance = desiredDistance;
-
+        //Passengers, mobs, and other entities must not shorten the third-person camera distance.
         BlockHitResult blockHit = world.getBlockHit(startPoint, cameraCollisionVector);
         if (blockHit != null) {
-            closestDistance = Math.min(closestDistance, startPoint.distanceTo(blockHit.hitPosition));
-        }
-
-        EntityInteractResult multipartHit = world.getMultipartEntityIntersect(startPoint, cameraAdjustedPosition, multipartToIgnore, CollisionType.ENTITY, CollisionType.VEHICLE);
-        if (multipartHit != null) {
-            closestDistance = Math.min(closestDistance, startPoint.distanceTo(multipartHit.position));
-        }
-
-        BoundingBox cameraVectorBounds = new BoundingBox(startPoint, cameraAdjustedPosition);
-        for (IWrapperEntity entity : world.getEntitiesWithin(cameraVectorBounds)) {
-            if (entity.getID().equals(player.getID())) {
-                continue;
+            double blockDistance = startPoint.distanceTo(blockHit.hitPosition);
+            if (blockDistance < desiredDistance) {
+                cameraAdjustedPosition.set(startPoint).add(cameraCollisionVector.normalize().scale(Math.max(0, blockDistance - CAMERA_COLLISION_PADDING)));
             }
-            BoundingBoxHitResult entityHit = entity.getBounds().getIntersection(startPoint, cameraAdjustedPosition);
-            if (entityHit != null) {
-                closestDistance = Math.min(closestDistance, startPoint.distanceTo(entityHit.position));
-            }
-        }
-
-        if (closestDistance < desiredDistance) {
-            cameraAdjustedPosition.set(startPoint).add(cameraCollisionVector.normalize().scale(Math.max(0, closestDistance - CAMERA_COLLISION_PADDING)));
         }
     }
 
