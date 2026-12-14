@@ -58,6 +58,7 @@ dependencies {
     //Set sound code bits as embeds so they are included into the jar.  These don't come with MC.
     embed("com.googlecode.soundlibs:jlayer:${project.jlayer_version}")
     embed("org.jcraft:jorbis:${project.jorbis_version}")
+    embed("com.tianscar.javasound:jaad:0.9.4")
 }
 
 //Here is where we zip up all embeds and add them to our jar.
