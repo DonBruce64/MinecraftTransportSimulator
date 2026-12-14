@@ -707,6 +707,42 @@ public abstract class AEntityD_Definable<JSONDefinition extends AJSONMultiModelP
         }
     }
 
+    protected final boolean hasTriggeredEffects(String trigger) {
+        return particleActiveSwitchboxes.keySet().stream().anyMatch(particle -> usesAnimationVariable(particle.activeAnimations, trigger))
+                || allSoundDefs.stream().anyMatch(sound -> usesAnimationVariable(sound.activeAnimations, trigger));
+    }
+
+    /**Plays the effects of a variable that is active only during this call.**/
+    protected final void playTriggeredEffects(String trigger) {
+        for (Entry<JSONParticle, AnimationSwitchbox> particleEntry : particleActiveSwitchboxes.entrySet()) {
+            JSONParticle particleDef = particleEntry.getKey();
+            if (particleDef.quantity <= 0 || !usesAnimationVariable(particleDef.activeAnimations, trigger)
+                    || !particleEntry.getValue().runSwitchboxUncached(0)) {
+                continue;
+            }
+
+            AnimationSwitchbox spawningSwitchbox = null;
+            if (particleDef.spawningAnimations != null) {
+                spawningSwitchbox = new AnimationSwitchbox(this, particleDef.spawningAnimations, null);
+                spawningSwitchbox.runSwitchbox(0, true);
+            }
+            Point3D spawningPosition = position;
+            if (particleDef.distance != 0 || particleDef.spawningOrientation == JSONParticle.ParticleSpawningOrientation.TRAIL) {
+                EntityParticle.setPointToSpawn(position, particleDef.spawningOrientation == JSONParticle.ParticleSpawningOrientation.WORLD ? null : orientation, particleDef.pos, scale, spawningSwitchbox, particleSpawningPosition);
+                spawningPosition = particleSpawningPosition;
+            }
+            for (int i = 0; i < particleDef.quantity; ++i) {
+                world.addEntity(new EntityParticle(this, particleDef, spawningPosition, null, spawningSwitchbox));
+            }
+        }
+        updateSounds(0, trigger);
+    }
+
+    private static boolean usesAnimationVariable(List<JSONAnimationDefinition> animations, String variable) {
+        String invertedVariable = ComputedVariable.INVERTED_PREFIX + variable;
+        return animations != null && animations.stream().anyMatch(animation -> variable.equals(animation.variable) || invertedVariable.equals(animation.variable));
+    }
+
     /**
      * Updates the light brightness values contained in {@link #lightBrightnessValues}, and the per-component
      * values in {@link #lightComponentBrightnessValues} and {@link #lightComponentColorValues}.  This is done
@@ -839,6 +875,10 @@ public abstract class AEntityD_Definable<JSONDefinition extends AJSONMultiModelP
     @Override
     public void updateSounds(float partialTicks) {
         super.updateSounds(partialTicks);
+        updateSounds(partialTicks, null);
+    }
+
+    private void updateSounds(float partialTicks, String trigger) {
         //Check all sound defs and update the existing sounds accordingly.
         if (!allSoundDefs.isEmpty()) {
             AEntityF_Multipart<?> soundMasterEntity = this instanceof APart ? ((APart) this).masterEntity : (this instanceof AEntityF_Multipart ? (AEntityF_Multipart<?>) this : null);
@@ -851,16 +891,19 @@ public abstract class AEntityD_Definable<JSONDefinition extends AJSONMultiModelP
             boolean playerRidingClosedTop = playerRidingMasterEntity instanceof EntityVehicleF_Physics && !((EntityVehicleF_Physics) playerRidingMasterEntity).openTopVar.isActive && cameraIsInterior && !playerRidingExteriorSeat;
 
             for (JSONSound soundDef : allSoundDefs) {
-                if (soundDef.canPlayOnPartialTicks ^ partialTicks == 0) {
+                if (trigger != null && !usesAnimationVariable(soundDef.activeAnimations, trigger)) {
+                    continue;
+                }
+                if (trigger != null || (soundDef.canPlayOnPartialTicks ^ partialTicks == 0)) {
                     //Check if the sound should be playing before we try to update state.
                     //First check the animated conditionals, since those drive on/off state.
                     //Need to check if we are valid, since we tick when invalid for one tick at death and don't want to re-start any stopped looping sounds.
                     AnimationSwitchbox activeSwitchbox = soundActiveSwitchboxes.get(soundDef);
                     boolean shouldSoundStartPlaying = (!soundDef.looping || isValid) && activeSwitchbox.runSwitchbox(partialTicks, true);
 
-                    //If we aren't a looping or repeating sound, check if we were true last check.
-                    //If we were, then we shouldn't play, even if all states are true, as we'd start another sound.
-                    if (!soundDef.looping && !soundDef.forceSound) {
+                    //Periodic updates require a visibility transition for non-repeating one-shot sounds.
+                    //An explicit event can play its sound for each occurrence, even within the same tick.
+                    if (trigger == null && !soundDef.looping && !soundDef.forceSound) {
                         if (shouldSoundStartPlaying) {
                             if (!soundDefFalseLastCheck.remove(soundDef)) {
                                 shouldSoundStartPlaying = false;
@@ -884,8 +927,9 @@ public abstract class AEntityD_Definable<JSONDefinition extends AJSONMultiModelP
                     //Next, check the distance.
                     double distance = 0;
                     double conicalFactor = 1.0;
+                    Point3D soundPos = null;
                     if (shouldSoundStartPlaying) {
-                        Point3D soundPos = soundDef.pos != null ? soundDef.pos.copy().rotate(orientation).add(position) : position;
+                        soundPos = soundDef.pos != null ? soundDef.pos.copy().rotate(orientation).add(position) : position;
                         if (shouldSoundStartPlaying) {
                             distance = soundPos.distanceTo(InterfaceManager.clientInterface.getClientPlayer().getPosition());
                             if (soundDef.maxDistance != soundDef.minDistance) {
@@ -908,6 +952,7 @@ public abstract class AEntityD_Definable<JSONDefinition extends AJSONMultiModelP
 
                     //Finally, play the sound if all checks were true.
                     SoundInstance playingSound = null;
+                    SoundInstance startedSound = null;
                     for (SoundInstance sound : sounds) {
                         if (sound.soundDef == soundDef) {
                             playingSound = sound;
@@ -918,7 +963,8 @@ public abstract class AEntityD_Definable<JSONDefinition extends AJSONMultiModelP
                         //Sound should play.
                         //If we aren't playing, or are playing but aren't a looping sound, update.
                         if (playingSound == null || !soundDef.looping) {
-                            InterfaceManager.soundInterface.playQuickSound(new SoundInstance(this, soundDef));
+                            startedSound = new SoundInstance(this, soundDef, trigger != null ? soundPos : null);
+                            InterfaceManager.soundInterface.playQuickSound(startedSound);
                         }
                     } else {
                         if (soundDef.looping && playingSound != null) {
@@ -936,7 +982,7 @@ public abstract class AEntityD_Definable<JSONDefinition extends AJSONMultiModelP
                     //Try to get the sound provided by this def, and update it. 
                     //Note that multiple sounds might be for the same def if they played close enough together.
                     for (SoundInstance sound : sounds) {
-                        if (sound.soundDef == soundDef) {
+                        if (sound.soundDef == soundDef && (trigger == null || sound == startedSound)) {
                             //Adjust volume.
                             SoundSwitchbox volumeSwitchbox = soundVolumeSwitchboxes.get(soundDef);
                             boolean definedVolume = false;

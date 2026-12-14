@@ -10,6 +10,8 @@ import minecrafttransportsimulator.entities.instances.EntityBullet;
 import minecrafttransportsimulator.entities.instances.EntityBullet.HitType;
 import minecrafttransportsimulator.entities.instances.PartGun;
 import minecrafttransportsimulator.mcinterface.AWrapperWorld;
+import minecrafttransportsimulator.mcinterface.IWrapperPlayer;
+import minecrafttransportsimulator.mcinterface.InterfaceManager;
 import minecrafttransportsimulator.packets.components.APacketBase;
 
 /**
@@ -59,6 +61,37 @@ public class PacketEntityBulletHitGeneric extends APacketBase {
     @Override
     public void handle(AWrapperWorld world) {
         RotationMatrix orientation = new RotationMatrix().setToAngles(orientationAngles);
-        EntityBullet.performGenericHitLogic(world.getBulletGun(gunID), bulletNumber, position, orientation, hitSide, hitType);
+        PartGun gun = world.getBulletGun(gunID);
+        if (hitType == HitType.ARMOR_PENETRATION) {
+            if (world.isClient() && gun != null) {
+                EntityBullet bullet = world.getBullet(gunID, bulletNumber);
+                if (bullet != null && world.chunkLoaded(position)) {
+                    bullet.playArmorPenetrationEffects(position, orientation, hitSide);
+                }
+            }
+        } else {
+            EntityBullet.performGenericHitLogic(gun, bulletNumber, position, orientation, hitSide, hitType);
+        }
+    }
+
+    @Override
+    public void handleFromClient(AWrapperWorld world, IWrapperPlayer sendingPlayer) {
+        if (hitType != HitType.ARMOR_PENETRATION) {
+            super.handleFromClient(world, sendingPlayer);
+            return;
+        }
+
+        //The server reports hits for its own bullets.  Accept client reports from the gun's player controller.
+        PartGun gun = world.getBulletGun(gunID);
+        if (sendingPlayer != null && gun != null && gun.lastController instanceof IWrapperPlayer
+                && sendingPlayer.getID().equals(gun.lastController.getID()) && bulletNumber > 0
+                && world.getBullet(gunID, bulletNumber) == null && isFinite(position) && isFinite(orientationAngles)
+                && world.chunkLoaded(position)) {
+            InterfaceManager.packetInterface.sendToAllClients(this);
+        }
+    }
+
+    private static boolean isFinite(Point3D point) {
+        return Double.isFinite(point.x) && Double.isFinite(point.y) && Double.isFinite(point.z);
     }
 }
