@@ -28,6 +28,7 @@ import minecrafttransportsimulator.items.instances.ItemVehicle;
 import minecrafttransportsimulator.jsondefs.AJSONBase;
 import minecrafttransportsimulator.jsondefs.AJSONItem;
 import minecrafttransportsimulator.jsondefs.AJSONMultiModelProvider;
+import minecrafttransportsimulator.jsondefs.AJSONPartProvider;
 import minecrafttransportsimulator.jsondefs.JSONAnimatedObject;
 import minecrafttransportsimulator.jsondefs.JSONBlock;
 import minecrafttransportsimulator.jsondefs.JSONBullet;
@@ -557,11 +558,12 @@ public final class PackParser {
             return;
         }
 
+        AJSONPartProvider partProvider = (AJSONPartProvider) definition;
         boolean hasOwnRider = definition instanceof JSONPart && ((JSONPart) definition).seat != null;
         List<JSONPlayerAnimation> validAnimations = new ArrayList<>();
         for (int i = 0; i < rendering.playerAnimations.size(); ++i) {
             JSONPlayerAnimation animation = rendering.playerAnimations.get(i);
-            String error = getPlayerAnimationError(animation, rendering, hasOwnRider);
+            String error = getPlayerAnimationError(animation, partProvider, hasOwnRider);
             if (error == null) {
                 //An empty seatSlot list means the same as no seatSlot: an exterior entry.
                 if (animation.seatSlot != null && animation.seatSlot.isEmpty()) {
@@ -575,7 +577,7 @@ public final class PackParser {
         rendering.playerAnimations = validAnimations;
     }
 
-    private static String getPlayerAnimationError(JSONPlayerAnimation animation, JSONRendering rendering, boolean hasOwnRider) {
+    private static String getPlayerAnimationError(JSONPlayerAnimation animation, AJSONPartProvider definition, boolean hasOwnRider) {
         boolean hasSeatSlot = animation.seatSlot != null && !animation.seatSlot.isEmpty();
         boolean hasRange = animation.range > 0;
         if (!Double.isFinite(animation.range) || animation.range < 0) {
@@ -587,29 +589,43 @@ public final class PackParser {
         if (!hasSeatSlot && !hasRange && !hasOwnRider) {
             return "it has neither seatSlot nor a range above 0.  Use seatSlot for seated animations and range for exterior ones.";
         }
-        if (!isAnimatedObject(rendering, animation.applyAfter)) {
-            return "applyAfter '" + animation.applyAfter + "' is not an objectName in rendering.animatedObjects.";
+        if (!isPlayerAnimationTarget(definition, animation.applyAfter)) {
+            return "applyAfter '" + animation.applyAfter + "' does not name an animated object or a valid part slot.";
+        }
+        if (!isStretchingFactorValid(animation.stretchingFactor)) {
+            return "stretchingFactor must be a finite number between 0 and 1.";
         }
         if (animation.gripOverrides != null) {
             for (int i = 0; i < animation.gripOverrides.size(); ++i) {
                 JSONPlayerGripOverride override = animation.gripOverrides.get(i);
-                if (override.applyAfter != null && !isAnimatedObject(rendering, override.applyAfter)) {
-                    return "applyAfter '" + override.applyAfter + "' of grip override #" + (i + 1) + " is not an objectName in rendering.animatedObjects.";
+                if (override.applyAfter != null && !isPlayerAnimationTarget(definition, override.applyAfter)) {
+                    return "applyAfter '" + override.applyAfter + "' of grip override #" + (i + 1) + " does not name an animated object or a valid part slot.";
+                }
+                if (override.stretchingFactor != null && !isStretchingFactorValid(override.stretchingFactor)) {
+                    return "stretchingFactor of grip override #" + (i + 1) + " must be a finite number between 0 and 1.";
                 }
             }
         }
         return null;
     }
 
-    private static boolean isAnimatedObject(JSONRendering rendering, String objectName) {
-        if (rendering.animatedObjects != null) {
-            for (JSONAnimatedObject animatedObject : rendering.animatedObjects) {
-                if (animatedObject.objectName.equals(objectName)) {
+    private static boolean isPlayerAnimationTarget(AJSONPartProvider definition, String targetName) {
+        int slot = JSONPlayerAnimation.getPartSlotIndex(targetName);
+        if (slot >= 0 && definition.parts != null && slot < definition.parts.size()) {
+            return true;
+        }
+        if (definition.rendering.animatedObjects != null) {
+            for (JSONAnimatedObject animatedObject : definition.rendering.animatedObjects) {
+                if (animatedObject.objectName.equals(targetName)) {
                     return true;
                 }
             }
         }
         return false;
+    }
+
+    private static boolean isStretchingFactorValid(double factor) {
+        return Double.isFinite(factor) && factor >= 0 && factor <= 1;
     }
 
     /**

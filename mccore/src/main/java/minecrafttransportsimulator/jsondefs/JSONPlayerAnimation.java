@@ -20,6 +20,7 @@ import minecrafttransportsimulator.packloading.JSONParser.JSONRequired;
  */
 public class JSONPlayerAnimation {
     public static final int DEFAULT_DURATION = 10;
+    private static final String PART_SLOT_PREFIX = "partSlot_";
 
     @JSONRequired
     @JSONDescription("The player limb controlled by this entry. Valid values are armleft, armright, legleft, and legright.")
@@ -29,15 +30,18 @@ public class JSONPlayerAnimation {
     public List<Integer> seatSlot;
 
     @JSONRequired
-    @JSONDescription("The objectName of the rendering.animatedObjects entry whose animation matrix is applied before this target. The hand or foot follows that object exactly. An entry naming an object that does not exist is ignored at load.")
+    @JSONDescription("The objectName of an entry in rendering.animatedObjects, or partSlot_N for the zero-based slot N on the defining vehicle or part. The hand or foot follows the named object's animation or the installed part's movement.")
     public String applyAfter;
 
     @JSONRequired
-    @JSONDescription("The attachment coordinate in the defining vehicle or part's model space. For arms, this point is reached by the exact center of the hand's end face. The applyAfter object's animations are applied to this coordinate.")
+    @JSONDescription("The attachment coordinate in the defining model's space, or in the installed part's model space when using partSlot_N. The exact center of the hand or foot end face reaches this point.")
     public Point3D pos;
 
     @JSONDescription("Optional local X/Y/Z scale applied to the controlled limb. Defaults to [1, 1, 1]. Scaling is anchored at the center of the hand or foot end face, so pos remains exact even when the limb's length is changed.")
     public Point3D limbScale;
+
+    @JSONDescription("Fraction of the length adjustment used to reach the target, from 0 to 1. Defaults to 1 for full stretch. At 0, the limb keeps its resting length. The hand or foot stays at pos.")
+    public double stretchingFactor = 1;
 
     @JSONDescription("For an exterior animation, the maximum distance in blocks between the animated target and the center of the player's torso. Omit seatSlot and set this to a positive value. Only the targeted limb is overridden while the player remains in range.")
     public double range;
@@ -69,18 +73,37 @@ public class JSONPlayerAnimation {
         return seatSlot != null && seatSlot.contains(slot);
     }
 
+    /** Returns the zero-based index of a partSlot_N target, or -1 for any other name. */
+    public static int getPartSlotIndex(String targetName) {
+        if (targetName != null && targetName.startsWith(PART_SLOT_PREFIX)) {
+            String suffix = targetName.substring(PART_SLOT_PREFIX.length());
+            try {
+                int slot = Integer.parseInt(suffix);
+                if (slot >= 0 && suffix.equals(Integer.toString(slot))) {
+                    return slot;
+                }
+            } catch (NumberFormatException ignored) {
+                //The suffix is not a valid slot index.
+            }
+        }
+        return -1;
+    }
+
     public static class JSONPlayerGripOverride {
         public static final int INHERIT_DURATION = -1;
 
-        @JSONDescription("An optional replacement objectName from rendering.animatedObjects. If omitted, the parent player-animation applyAfter is used.")
+        @JSONDescription("An optional replacement animated-object name or partSlot_N target. If omitted, the parent player-animation applyAfter is used.")
         public String applyAfter;
 
         @JSONRequired
-        @JSONDescription("The replacement attachment coordinate in the defining vehicle or part's model space.")
+        @JSONDescription("The replacement attachment coordinate in the defining model's space, or in the installed part's model space when using partSlot_N.")
         public Point3D pos;
 
         @JSONDescription("Optional replacement local X/Y/Z limb scale. If omitted, the parent entry's limbScale is used. Scaling remains anchored at the hand or foot end-face center.")
         public Point3D limbScale;
+
+        @JSONDescription("Optional replacement stretch fraction from 0 to 1. If omitted, the parent entry's stretchingFactor is used.")
+        public Double stretchingFactor;
 
         @JSONDescription("Normal MTS active animations controlling whether this grip override is selected. Overrides are checked from first to last.")
         public List<JSONAnimationDefinition> activeAnimations;

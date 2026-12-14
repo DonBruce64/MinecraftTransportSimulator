@@ -16,7 +16,7 @@ public abstract class ModelRendererMixin implements IPlayerLimbModelPart {
     @Unique
     private float mtsPlayerLimbLengthScale = 1;
     @Unique
-    private float mtsPlayerLimbProximalOffset;
+    private float mtsPlayerLimbLengthOffset;
     @Unique
     private float mtsPlayerLimbScaleX = 1;
     @Unique
@@ -29,13 +29,19 @@ public abstract class ModelRendererMixin implements IPlayerLimbModelPart {
     private float mtsPlayerLimbScaleAnchorY;
 
     @Override
-    public void setPlayerLimbLengthScale(float scale) {
+    public void setPlayerLimbLengthTransform(float scale, float offset) {
         mtsPlayerLimbLengthScale = scale;
+        mtsPlayerLimbLengthOffset = offset;
     }
 
     @Override
     public float getPlayerLimbLengthScale() {
         return mtsPlayerLimbLengthScale;
+    }
+
+    @Override
+    public float getPlayerLimbLengthOffset() {
+        return mtsPlayerLimbLengthOffset;
     }
 
     @Override
@@ -76,20 +82,12 @@ public abstract class ModelRendererMixin implements IPlayerLimbModelPart {
         return mtsPlayerLimbScaleAnchorY;
     }
 
-    @Override
-    public void setPlayerLimbProximalOffset(float offset) {
-        mtsPlayerLimbProximalOffset = offset;
-    }
-
-    @Override
-    public float getPlayerLimbProximalOffset() {
-        return mtsPlayerLimbProximalOffset;
-    }
-
     @Inject(method = "translateAndRotate", at = @At("TAIL"))
     private void inject_translateAndRotate(MatrixStack matrixStack, CallbackInfo ci) {
+        if (mtsPlayerLimbLengthOffset != 0) {
+            matrixStack.translate(0, mtsPlayerLimbLengthOffset, 0);
+        }
         if (mtsPlayerLimbLengthScale != 1) {
-            matrixStack.translate(0, mtsPlayerLimbProximalOffset * (mtsPlayerLimbLengthScale - 1), 0);
             matrixStack.scale(1, mtsPlayerLimbLengthScale, 1);
         }
         if (mtsPlayerLimbScaleX != 1 || mtsPlayerLimbScaleY != 1 || mtsPlayerLimbScaleZ != 1) {
@@ -102,7 +100,7 @@ public abstract class ModelRendererMixin implements IPlayerLimbModelPart {
     @Inject(method = "copyFrom", at = @At("TAIL"))
     private void inject_copyFrom(ModelRenderer source, CallbackInfo ci) {
         mtsPlayerLimbLengthScale = ((IPlayerLimbModelPart) (Object) source).getPlayerLimbLengthScale();
-        mtsPlayerLimbProximalOffset = ((IPlayerLimbModelPart) (Object) source).getPlayerLimbProximalOffset();
+        mtsPlayerLimbLengthOffset = ((IPlayerLimbModelPart) (Object) source).getPlayerLimbLengthOffset();
         mtsPlayerLimbScaleX = ((IPlayerLimbModelPart) (Object) source).getPlayerLimbScaleX();
         mtsPlayerLimbScaleY = ((IPlayerLimbModelPart) (Object) source).getPlayerLimbScaleY();
         mtsPlayerLimbScaleZ = ((IPlayerLimbModelPart) (Object) source).getPlayerLimbScaleZ();

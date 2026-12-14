@@ -25,7 +25,6 @@ import net.minecraft.world.entity.player.Player;
 @Mixin(HumanoidModel.class)
 public abstract class HumanoidModelMixin<T extends LivingEntity> {
     private static final float yArmAngleRad = (float) Math.toRadians(10);
-    private static final float armProximalOffset = 2F / 16F;
     private static final PlayerLimbPose vehicleLimbPose = new PlayerLimbPose();
 
     /**
@@ -136,9 +135,8 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
     private static void applyVehiclePose(ModelPart modelPart, WrapperPlayer rider, PlayerLimb limb, float partialTicks, boolean playerTweaks) {
         IPlayerLimbModelPart scalablePart = (IPlayerLimbModelPart) (Object) modelPart;
         boolean arm = limb == PlayerLimb.armLeft || limb == PlayerLimb.armRight;
-        scalablePart.setPlayerLimbLengthScale(1);
+        scalablePart.setPlayerLimbLengthTransform(1, 0);
         scalablePart.setPlayerLimbScale(1, 1, 1);
-        scalablePart.setPlayerLimbProximalOffset(arm ? armProximalOffset : 0);
         scalablePart.setPlayerLimbScaleAnchor(arm ? (limb == PlayerLimb.armLeft ? 1F : -1F) / 16F : 0, arm ? 10F / 16F : 12F / 16F);
         boolean controlled = playerTweaks && PlayerAnimationSystem.getPose(rider, limb, partialTicks, vehicleLimbPose);
         if (controlled) {
@@ -146,7 +144,7 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
             modelPart.xRot += ((float) vehicleLimbPose.rotationX - modelPart.xRot) * blend;
             modelPart.yRot += ((float) vehicleLimbPose.rotationY - modelPart.yRot) * blend;
             modelPart.zRot += ((float) vehicleLimbPose.rotationZ - modelPart.zRot) * blend;
-            scalablePart.setPlayerLimbLengthScale(1 + ((float) vehicleLimbPose.lengthScale - 1) * blend);
+            scalablePart.setPlayerLimbLengthTransform(1 + ((float) vehicleLimbPose.lengthScale - 1) * blend, (float) vehicleLimbPose.lengthOffset * blend);
             scalablePart.setPlayerLimbScale(1 + ((float) vehicleLimbPose.scaleX - 1) * blend, 1 + ((float) vehicleLimbPose.scaleY - 1) * blend, 1 + ((float) vehicleLimbPose.scaleZ - 1) * blend);
         }
         scalablePart.capturePlayerLimbRenderPose(controlled);

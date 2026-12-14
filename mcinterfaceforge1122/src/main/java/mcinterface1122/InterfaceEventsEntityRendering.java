@@ -554,6 +554,7 @@ public class InterfaceEventsEntityRendering {
                 modelPart.rotateAngleY += ((float) vehicleLimbPose.rotationY - modelPart.rotateAngleY) * blend;
                 modelPart.rotateAngleZ += ((float) vehicleLimbPose.rotationZ - modelPart.rotateAngleZ) * blend;
                 scalablePart.lengthScale = 1 + ((float) vehicleLimbPose.lengthScale - 1) * blend;
+                scalablePart.lengthOffset = (float) vehicleLimbPose.lengthOffset * blend;
                 scalablePart.scaleX = 1 + ((float) vehicleLimbPose.scaleX - 1) * blend;
                 scalablePart.scaleY = 1 + ((float) vehicleLimbPose.scaleY - 1) * blend;
                 scalablePart.scaleZ = 1 + ((float) vehicleLimbPose.scaleZ - 1) * blend;
@@ -564,6 +565,7 @@ public class InterfaceEventsEntityRendering {
     /** ModelRenderer variant that scales after the limb pivot and rotation. */
     private static class ScaledModelRenderer extends ModelRenderer {
         private float lengthScale = 1;
+        private float lengthOffset;
         private float scaleX = 1;
         private float scaleY = 1;
         private float scaleZ = 1;
@@ -592,6 +594,7 @@ public class InterfaceEventsEntityRendering {
 
         private void resetScale() {
             lengthScale = 1;
+            lengthOffset = 0;
             scaleX = 1;
             scaleY = 1;
             scaleZ = 1;
@@ -599,6 +602,7 @@ public class InterfaceEventsEntityRendering {
 
         private void copyScaleFrom(ScaledModelRenderer source) {
             lengthScale = source.lengthScale;
+            lengthOffset = source.lengthOffset;
             scaleX = source.scaleX;
             scaleY = source.scaleY;
             scaleZ = source.scaleZ;
@@ -606,7 +610,7 @@ public class InterfaceEventsEntityRendering {
 
         @Override
         public void render(float scaleFactor) {
-            if (lengthScale == 1 && scaleX == 1 && scaleY == 1 && scaleZ == 1) {
+            if (lengthScale == 1 && lengthOffset == 0 && scaleX == 1 && scaleY == 1 && scaleZ == 1) {
                 super.render(scaleFactor);
                 return;
             }
@@ -621,8 +625,8 @@ public class InterfaceEventsEntityRendering {
             if (rotateAngleX != 0) {
                 GL11.glRotatef((float) Math.toDegrees(rotateAngleX), 1, 0, 0);
             }
-            if (limb == PlayerLimb.armLeft || limb == PlayerLimb.armRight) {
-                GL11.glTranslatef(0, (lengthScale - 1) * 2 * scaleFactor, 0);
+            if (lengthOffset != 0) {
+                GL11.glTranslatef(0, lengthOffset * 16 * scaleFactor, 0);
             }
             GL11.glScalef(1, lengthScale, 1);
             float scaleAnchorX = limb == PlayerLimb.armLeft ? 1 : limb == PlayerLimb.armRight ? -1 : 0;

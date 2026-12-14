@@ -2,13 +2,16 @@ package minecrafttransportsimulator.mcinterface;
 
 /**
  * Implemented on Minecraft limb model parts by the version interfaces that use mixins. The
- * additional scale is applied along the limb's local length axis after its
- * pivot translation and rotation, so the shoulder/hip remains fixed.
+ * additional scale and offset are applied along the limb's local length axis
+ * after its pivot translation and rotation.
  */
 public interface IPlayerLimbModelPart {
-    void setPlayerLimbLengthScale(float scale);
+    /** Sets the length scale and its accompanying translation in model units. */
+    void setPlayerLimbLengthTransform(float scale, float offset);
 
     float getPlayerLimbLengthScale();
+
+    float getPlayerLimbLengthOffset();
 
     /** Sets the authored local-axis scale applied around the distal face anchor. */
     void setPlayerLimbScale(float scaleX, float scaleY, float scaleZ);
@@ -25,15 +28,6 @@ public interface IPlayerLimbModelPart {
     float getPlayerLimbScaleAnchorX();
 
     float getPlayerLimbScaleAnchorY();
-
-    /**
-     * Distance from the model part's rotation pivot to the proximal end of the
-     * cuboid, in world/model units.  Arms have two pixels above their pivot;
-     * legs begin directly at their pivot.
-     */
-    void setPlayerLimbProximalOffset(float offset);
-
-    float getPlayerLimbProximalOffset();
 
     /** Captures the applied pose for model parts whose animation runs during rendering. */
     default void capturePlayerLimbRenderPose(boolean controlled) {

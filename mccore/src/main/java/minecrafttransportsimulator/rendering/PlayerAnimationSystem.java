@@ -87,6 +87,8 @@ public final class PlayerAnimationSystem {
         public double rotationY;
         public double rotationZ;
         public double lengthScale = 1;
+        /** Translation along the rotated limb's length axis, in unscaled model units. */
+        public double lengthOffset;
         public double scaleX = 1;
         public double scaleY = 1;
         public double scaleZ = 1;
@@ -97,6 +99,7 @@ public final class PlayerAnimationSystem {
             rotationY = other.rotationY;
             rotationZ = other.rotationZ;
             lengthScale = other.lengthScale;
+            lengthOffset = other.lengthOffset;
             scaleX = other.scaleX;
             scaleY = other.scaleY;
             scaleZ = other.scaleZ;
@@ -104,11 +107,12 @@ public final class PlayerAnimationSystem {
             return this;
         }
 
-        private PlayerLimbPose set(double rotationX, double rotationY, double rotationZ, double lengthScale, double scaleX, double scaleY, double scaleZ, double blend) {
+        private PlayerLimbPose set(double rotationX, double rotationY, double rotationZ, double lengthScale, double lengthOffset, double scaleX, double scaleY, double scaleZ, double blend) {
             this.rotationX = rotationX;
             this.rotationY = rotationY;
             this.rotationZ = rotationZ;
             this.lengthScale = lengthScale;
+            this.lengthOffset = lengthOffset;
             this.scaleX = scaleX;
             this.scaleY = scaleY;
             this.scaleZ = scaleZ;
@@ -121,6 +125,7 @@ public final class PlayerAnimationSystem {
             rotationY = interpolateAngle(rotationY, target.rotationY, factor);
             rotationZ = interpolateAngle(rotationZ, target.rotationZ, factor);
             lengthScale += (target.lengthScale - lengthScale) * factor;
+            lengthOffset += (target.lengthOffset - lengthOffset) * factor;
             scaleX += (target.scaleX - scaleX) * factor;
             scaleY += (target.scaleY - scaleY) * factor;
             scaleZ += (target.scaleZ - scaleZ) * factor;
@@ -256,16 +261,15 @@ public final class PlayerAnimationSystem {
     private static boolean resolveSeatedPose(IWrapperPlayer player, PartSeat seat, AnimationState vehicleState, List<AnimationState> partStates,
             PlayerLimb limb, LimbAnimationState limbState, float partialTicks, PlayerLimbPose output) {
         AEntityF_Multipart<?> assembly = seat.masterEntity;
-        SelectedTarget selected = vehicleState != null ? vehicleState.getSeatedTarget(seat, player, limb, partialTicks) : null;
+        SelectedTarget selected = vehicleState != null ? vehicleState.getSeatedTarget(seat, player, limb, partialTicks, scratchTarget) : null;
         if (selected == null && partStates != null) {
             for (int i = 0; i < partStates.size() && selected == null; ++i) {
-                selected = partStates.get(i).getSeatedTarget(seat, player, limb, partialTicks);
+                selected = partStates.get(i).getSeatedTarget(seat, player, limb, partialTicks, scratchTarget);
             }
         }
         double renderTime = getRenderTime(assembly, partialTicks);
         if (selected != null) {
-            calculateWorldTarget(selected, partialTicks, scratchTarget);
-            if (calculateSeatedTargetPose(player, seat, scratchTarget, limb, selected.limbScale, partialTicks, targetPose)) {
+            if (calculateSeatedTargetPose(player, seat, scratchTarget, limb, selected, partialTicks, targetPose)) {
                 return applySelectedPose(limbState, assembly, selected, targetPose, renderTime, false, output);
             }
         }
@@ -298,11 +302,14 @@ public final class PlayerAnimationSystem {
             if (!source.world.equals(player.getWorld()) || !state.isAvailable()) {
                 continue;
             }
-            scratchScale.set(source.prevScale).interpolate(source.scale, partialTicks);
-            double scale = Math.max(Math.abs(scratchScale.x), Math.max(Math.abs(scratchScale.y), Math.abs(scratchScale.z)));
-            setInterpolatedPosition(source, partialTicks, scratchPosition);
-            if (!scratchTorso.isDistanceToCloserThan(scratchPosition, state.exteriorReach * scale + state.maxExteriorRange + EXTERIOR_CULL_MARGIN)) {
-                continue;
+            //A part can be mounted far from the origin of the definition that targets it.
+            if (!state.hasExteriorPartTargets) {
+                scratchScale.set(source.prevScale).interpolate(source.scale, partialTicks);
+                double scale = Math.max(Math.abs(scratchScale.x), Math.max(Math.abs(scratchScale.y), Math.abs(scratchScale.z)));
+                setInterpolatedPosition(source, partialTicks, scratchPosition);
+                if (!scratchTorso.isDistanceToCloserThan(scratchPosition, state.exteriorReach * scale + state.maxExteriorRange + EXTERIOR_CULL_MARGIN)) {
+                    continue;
+                }
             }
 
             //List priority applies within one source. Across sources the closest eligible target wins.
@@ -311,9 +318,8 @@ public final class PlayerAnimationSystem {
                 if (definition.limb != limb || definition.range <= 0 || !state.isEntrySelected(definition, player)) {
                     continue;
                 }
-                SelectedTarget candidate = state.getSelectedTarget(definition, partialTicks);
+                SelectedTarget candidate = state.getSelectedTarget(definition, partialTicks, scratchTarget);
                 if (candidate != null) {
-                    calculateWorldTarget(candidate, partialTicks, scratchTarget);
                     double distance = scratchTorso.distanceTo(scratchTarget);
                     if (distance <= definition.range) {
                         if (distance < closestDistance) {
@@ -337,29 +343,44 @@ public final class PlayerAnimationSystem {
 
         AEntityF_Multipart<?> source = closestTarget.source;
         double renderTime = getRenderTime(source, partialTicks);
-        if (!calculateExteriorTargetPose(player, scratchBestTarget, limb, closestTarget.limbScale, partialTicks, targetPose)) {
+        if (!calculateExteriorTargetPose(player, scratchBestTarget, limb, closestTarget, partialTicks, targetPose)) {
             return releasePose(limbState, source, renderTime, output);
         }
         return applySelectedPose(limbState, source, closestTarget, targetPose, renderTime, true, output);
     }
 
     /** Transforms the target's authored point with the same interpolated transform as its model. */
-    private static void calculateWorldTarget(SelectedTarget selected, float partialTicks, Point3D output) {
-        AEntityF_Multipart<?> source = selected.source;
+    private static boolean calculateWorldTarget(SelectedTarget selected, float partialTicks, Point3D output) {
+        AEntityF_Multipart<?> targetEntity = selected.source;
         output.set(selected.position);
-        AnimationSwitchbox objectSwitchbox = source.animatedObjectSwitchboxes.get(selected.applyAfter);
-        if (objectSwitchbox != null) {
-            output.transform(objectSwitchbox.netMatrix);
+        if (selected.partSlot >= 0) {
+            if (selected.partSlot >= targetEntity.partsInSlots.size()) {
+                return false;
+            }
+            APart part = targetEntity.partsInSlots.get(selected.partSlot);
+            if (part == null || !part.isValid || part.disableRendering()) {
+                return false;
+            }
+            targetEntity = part;
+        } else {
+            AnimationSwitchbox objectSwitchbox = targetEntity.animatedObjectSwitchboxes.get(selected.applyAfter);
+            if (objectSwitchbox != null) {
+                if (!objectSwitchbox.runSwitchbox(partialTicks, false)) {
+                    return false;
+                }
+                output.transform(objectSwitchbox.netMatrix);
+            }
         }
-        scratchScale.set(source.prevScale).interpolate(source.scale, partialTicks);
-        source.getInterpolatedOrientation(scratchOrientation, partialTicks);
+        scratchScale.set(targetEntity.prevScale).interpolate(targetEntity.scale, partialTicks);
+        targetEntity.getInterpolatedOrientation(scratchOrientation, partialTicks);
         output.multiply(scratchScale).rotate(scratchOrientation);
-        setInterpolatedPosition(source, partialTicks, scratchPosition);
+        setInterpolatedPosition(targetEntity, partialTicks, scratchPosition);
         output.add(scratchPosition);
+        return true;
     }
 
     /** Converts worldTarget, which is modified, into the seat's frame and aims the limb at it. */
-    private static boolean calculateSeatedTargetPose(IWrapperPlayer player, PartSeat seat, Point3D worldTarget, PlayerLimb limb, Point3D limbScale, float partialTicks, PlayerLimbPose output) {
+    private static boolean calculateSeatedTargetPose(IWrapperPlayer player, PartSeat seat, Point3D worldTarget, PlayerLimb limb, SelectedTarget selected, float partialTicks, PlayerLimbPose output) {
         setInterpolatedPosition(seat, partialTicks, scratchPosition);
         seat.getInterpolatedOrientation(scratchOrientation, partialTicks);
         worldTarget.subtract(scratchPosition).reOrigin(scratchOrientation);
@@ -374,19 +395,19 @@ public final class PlayerAnimationSystem {
         if (Math.abs(scratchScale.x) < 1.0E-6 || Math.abs(scratchScale.y) < 1.0E-6 || Math.abs(scratchScale.z) < 1.0E-6) {
             return false;
         }
-        return calculateLimbPose(worldTarget.x / scratchScale.x, worldTarget.y / scratchScale.y, worldTarget.z / scratchScale.z, player.getSeatOffset(), limb, limbScale, output);
+        return calculateLimbPose(worldTarget.x / scratchScale.x, worldTarget.y / scratchScale.y, worldTarget.z / scratchScale.z, player.getSeatOffset(), limb, selected, output);
     }
 
     /** Converts worldTarget, which is modified, into the player's body frame and aims the limb at it. */
-    private static boolean calculateExteriorTargetPose(IWrapperPlayer player, Point3D worldTarget, PlayerLimb limb, Point3D limbScale, float partialTicks, PlayerLimbPose output) {
+    private static boolean calculateExteriorTargetPose(IWrapperPlayer player, Point3D worldTarget, PlayerLimb limb, SelectedTarget selected, float partialTicks, PlayerLimbPose output) {
         scratchAngles.set(0, player.getInterpolatedBodyYaw(partialTicks), 0);
         scratchOrientation.setToAngles(scratchAngles);
         worldTarget.subtract(player.getInterpolatedPosition(partialTicks)).reOrigin(scratchOrientation);
-        return calculateLimbPose(worldTarget.x, worldTarget.y, worldTarget.z, 0, limb, limbScale, output);
+        return calculateLimbPose(worldTarget.x, worldTarget.y, worldTarget.z, 0, limb, selected, output);
     }
 
     /** Aims the center of the distal hand/foot face at the authored point, given in the player's frame. */
-    private static boolean calculateLimbPose(double targetX, double targetY, double targetZ, double seatOffset, PlayerLimb limb, Point3D limbScale, PlayerLimbPose output) {
+    private static boolean calculateLimbPose(double targetX, double targetY, double targetZ, double seatOffset, PlayerLimb limb, SelectedTarget selected, PlayerLimbPose output) {
         boolean left = limb == PlayerLimb.armLeft || limb == PlayerLimb.legLeft;
         boolean arm = limb == PlayerLimb.armLeft || limb == PlayerLimb.armRight;
 
@@ -422,10 +443,16 @@ public final class PlayerAnimationSystem {
             return false;
         }
         double normalizedY = Math.max(-1, Math.min(1, endpointY / length));
-        //Arms span -2px through +10px about their pivot. Scaling keeps the
-        //-2px shoulder face fixed, so the proximal section is included here.
-        double lengthScale = arm ? (length + ARM_PROXIMAL_OFFSET) / DEFAULT_LIMB_LENGTH : length / DEFAULT_LIMB_LENGTH;
-        output.set(-Math.PI / 2D - Math.asin(normalizedY), -Math.atan2(endpointX, endpointZ), 0, lengthScale, limbScale.x, limbScale.y, limbScale.z, 1);
+        double proximalOffset = arm ? ARM_PROXIMAL_OFFSET : 0;
+        double fullLength = length + proximalOffset;
+        double lengthChange = fullLength - DEFAULT_LIMB_LENGTH;
+        double renderedLength = DEFAULT_LIMB_LENGTH + lengthChange * selected.stretchingFactor;
+        double lengthScale = renderedLength / DEFAULT_LIMB_LENGTH;
+        //Scale about the proximal face, then shift the mesh along the rotated axis by the
+        //length it gave up. This keeps the hand or foot fixed without changing the pivot.
+        double lengthOffset = proximalOffset * (lengthScale - 1) + (fullLength - renderedLength);
+        Point3D limbScale = selected.limbScale;
+        output.set(-Math.PI / 2D - Math.asin(normalizedY), -Math.atan2(endpointX, endpointZ), 0, lengthScale, lengthOffset, limbScale.x, limbScale.y, limbScale.z, 1);
         return true;
     }
 
@@ -572,15 +599,19 @@ public final class PlayerAnimationSystem {
     private static final class SelectedTarget {
         private final AEntityF_Multipart<?> source;
         private final String applyAfter;
+        private final int partSlot;
         private final Point3D position;
         private final Point3D limbScale;
+        private final double stretchingFactor;
         private final int duration;
 
-        private SelectedTarget(AEntityF_Multipart<?> source, String applyAfter, Point3D position, Point3D limbScale, int duration) {
+        private SelectedTarget(AEntityF_Multipart<?> source, String applyAfter, Point3D position, Point3D limbScale, double stretchingFactor, int duration) {
             this.source = source;
             this.applyAfter = applyAfter;
+            this.partSlot = source.animatedObjectDefinitions.containsKey(applyAfter) ? -1 : JSONPlayerAnimation.getPartSlotIndex(applyAfter);
             this.position = position;
             this.limbScale = limbScale;
+            this.stretchingFactor = stretchingFactor;
             this.duration = duration;
         }
     }
@@ -625,7 +656,7 @@ public final class PlayerAnimationSystem {
         private void clear() {
             anchor = null;
             selection = null;
-            transitionPose.set(0, 0, 0, 1, 1, 1, 1, 0);
+            transitionPose.set(0, 0, 0, 1, 0, 1, 1, 1, 0);
             currentPose.set(transitionPose);
             transitionStart = 0;
             lastRenderTime = 0;
@@ -717,6 +748,7 @@ public final class PlayerAnimationSystem {
         /** Farthest exterior target from the source origin, in unscaled model units. */
         private double exteriorReach;
         private double maxExteriorRange;
+        private boolean hasExteriorPartTargets;
         private final Map<JSONPlayerAnimation, AnimationSwitchbox> entrySwitchboxes = new IdentityHashMap<>();
         private final Map<JSONPlayerGripOverride, AnimationSwitchbox> overrideSwitchboxes = new IdentityHashMap<>();
         private final List<JSONPlayerAnimation> actorDefinitions = new ArrayList<>();
@@ -735,31 +767,21 @@ public final class PlayerAnimationSystem {
             boolean seated = false;
             for (JSONPlayerAnimation definition : definitions) {
                 seated |= definition.range <= 0;
-                if (definition.range > 0) {
-                    maxExteriorRange = Math.max(maxExteriorRange, definition.range);
-                    if (definition.pos != null) {
-                        exteriorReach = Math.max(exteriorReach, definition.pos.length());
-                    }
-                    if (definition.gripOverrides != null) {
-                        for (JSONPlayerGripOverride override : definition.gripOverrides) {
-                            if (override.pos != null) {
-                                exteriorReach = Math.max(exteriorReach, override.pos.length());
-                            }
-                        }
-                    }
-                }
                 if (definition.initiatingPlayerOnly) {
                     actorDefinitions.add(definition);
                 }
                 entryTriggers.put(definition, new TriggerState());
-                addTarget(definition, definition.applyAfter, definition.pos, definition.limbScale, definition.duration);
+                addTarget(definition, definition.applyAfter, definition.pos, definition.limbScale, definition.stretchingFactor, definition.duration, definition.range);
                 if (definition.activeAnimations != null) {
                     entrySwitchboxes.put(definition, new AnimationSwitchbox(source, definition.activeAnimations, null));
                 }
                 if (definition.gripOverrides != null) {
                     for (JSONPlayerGripOverride override : definition.gripOverrides) {
                         overrideTriggers.put(override, new TriggerState());
-                        addTarget(override, override.applyAfter != null ? override.applyAfter : definition.applyAfter, override.pos, override.limbScale != null ? override.limbScale : definition.limbScale, override.duration != INHERIT_DURATION ? override.duration : definition.duration);
+                        addTarget(override, override.applyAfter != null ? override.applyAfter : definition.applyAfter, override.pos,
+                                override.limbScale != null ? override.limbScale : definition.limbScale,
+                                override.stretchingFactor != null ? override.stretchingFactor : definition.stretchingFactor,
+                                override.duration != INHERIT_DURATION ? override.duration : definition.duration, definition.range);
                         if (override.activeAnimations != null) {
                             overrideSwitchboxes.put(override, new AnimationSwitchbox(source, override.activeAnimations, null));
                         }
@@ -769,9 +791,15 @@ public final class PlayerAnimationSystem {
             this.hasSeatedEntries = seated;
         }
 
-        private void addTarget(Object key, String applyAfter, Point3D position, Point3D limbScale, int duration) {
+        private void addTarget(Object key, String applyAfter, Point3D position, Point3D limbScale, double stretchingFactor, int duration, double range) {
             if (applyAfter != null && position != null) {
-                targets.put(key, new SelectedTarget(source, applyAfter, position, limbScale != null ? limbScale : DEFAULT_LIMB_SCALE, Math.max(0, duration)));
+                SelectedTarget target = new SelectedTarget(source, applyAfter, position, limbScale != null ? limbScale : DEFAULT_LIMB_SCALE, stretchingFactor, Math.max(0, duration));
+                targets.put(key, target);
+                if (range > 0) {
+                    maxExteriorRange = Math.max(maxExteriorRange, range);
+                    exteriorReach = Math.max(exteriorReach, position.length());
+                    hasExteriorPartTargets |= target.partSlot >= 0;
+                }
             }
         }
 
@@ -823,7 +851,7 @@ public final class PlayerAnimationSystem {
             return source.isValid && (!(source instanceof APart) || !((APart) source).disableRendering()) && definitions == getDefinitions(source);
         }
 
-        private SelectedTarget getSeatedTarget(PartSeat seat, IWrapperPlayer player, PlayerLimb limb, float partialTicks) {
+        private SelectedTarget getSeatedTarget(PartSeat seat, IWrapperPlayer player, PlayerLimb limb, float partialTicks, Point3D worldTarget) {
             if (!hasSeatedEntries || !isAvailable()) {
                 return null;
             }
@@ -835,7 +863,7 @@ public final class PlayerAnimationSystem {
                 }
                 boolean matches = definition.seatSlot != null ? matchesSlot && definition.appliesToSeat(seat.placementSlot) : source == seat;
                 if (matches && isEntrySelected(definition, player)) {
-                    SelectedTarget target = getSelectedTarget(definition, partialTicks);
+                    SelectedTarget target = getSelectedTarget(definition, partialTicks, worldTarget);
                     if (target != null) {
                         return target;
                     }
@@ -849,18 +877,12 @@ public final class PlayerAnimationSystem {
         }
 
         /**
-         * Returns the target of the entry, or of its first selected grip override, if the animated
-         * object it follows is currently visible. The object's switchbox is run for this frame, so
-         * its transform is current for the caller.
+         * Resolves the selected grip or entry into world space if its object or part is available.
          */
-        private SelectedTarget getSelectedTarget(JSONPlayerAnimation definition, float partialTicks) {
+        private SelectedTarget getSelectedTarget(JSONPlayerAnimation definition, float partialTicks, Point3D worldTarget) {
             JSONPlayerGripOverride override = getSelectedOverride(definition);
             SelectedTarget target = targets.get(override != null ? override : definition);
-            if (target == null) {
-                return null;
-            }
-            AnimationSwitchbox objectSwitchbox = source.animatedObjectSwitchboxes.get(target.applyAfter);
-            return objectSwitchbox == null || objectSwitchbox.runSwitchbox(partialTicks, false) ? target : null;
+            return target != null && calculateWorldTarget(target, partialTicks, worldTarget) ? target : null;
         }
 
         private JSONPlayerGripOverride getSelectedOverride(JSONPlayerAnimation definition) {

@@ -31,7 +31,7 @@ public abstract class ModelPartMixin implements IPlayerLimbModelPart {
     @Unique
     private float mtsPlayerLimbLengthScale = 1;
     @Unique
-    private float mtsPlayerLimbProximalOffset;
+    private float mtsPlayerLimbLengthOffset;
     @Unique
     private float mtsPlayerLimbScaleX = 1;
     @Unique
@@ -44,13 +44,19 @@ public abstract class ModelPartMixin implements IPlayerLimbModelPart {
     private float mtsPlayerLimbScaleAnchorY;
 
     @Override
-    public void setPlayerLimbLengthScale(float scale) {
+    public void setPlayerLimbLengthTransform(float scale, float offset) {
         mtsPlayerLimbLengthScale = scale;
+        mtsPlayerLimbLengthOffset = offset;
     }
 
     @Override
     public float getPlayerLimbLengthScale() {
         return mtsPlayerLimbLengthScale;
+    }
+
+    @Override
+    public float getPlayerLimbLengthOffset() {
+        return mtsPlayerLimbLengthOffset;
     }
 
     @Override
@@ -89,16 +95,6 @@ public abstract class ModelPartMixin implements IPlayerLimbModelPart {
     @Override
     public float getPlayerLimbScaleAnchorY() {
         return mtsPlayerLimbScaleAnchorY;
-    }
-
-    @Override
-    public void setPlayerLimbProximalOffset(float offset) {
-        mtsPlayerLimbProximalOffset = offset;
-    }
-
-    @Override
-    public float getPlayerLimbProximalOffset() {
-        return mtsPlayerLimbProximalOffset;
     }
 
     @Override
@@ -168,8 +164,10 @@ public abstract class ModelPartMixin implements IPlayerLimbModelPart {
 
     @Unique
     private void mtsApplyPlayerLimbScale(PoseStack poseStack) {
+        if (mtsPlayerLimbLengthOffset != 0) {
+            poseStack.translate(0, mtsPlayerLimbLengthOffset, 0);
+        }
         if (mtsPlayerLimbLengthScale != 1) {
-            poseStack.translate(0, mtsPlayerLimbProximalOffset * (mtsPlayerLimbLengthScale - 1), 0);
             poseStack.scale(1, mtsPlayerLimbLengthScale, 1);
         }
         if (mtsPlayerLimbScaleX != 1 || mtsPlayerLimbScaleY != 1 || mtsPlayerLimbScaleZ != 1) {
@@ -184,7 +182,7 @@ public abstract class ModelPartMixin implements IPlayerLimbModelPart {
         IPlayerLimbModelPart sourcePart = (IPlayerLimbModelPart) (Object) source;
         mtsSetPlayerLimbRenderPose(sourcePart.getPlayerLimbRenderPose());
         mtsPlayerLimbLengthScale = sourcePart.getPlayerLimbLengthScale();
-        mtsPlayerLimbProximalOffset = sourcePart.getPlayerLimbProximalOffset();
+        mtsPlayerLimbLengthOffset = sourcePart.getPlayerLimbLengthOffset();
         mtsPlayerLimbScaleX = sourcePart.getPlayerLimbScaleX();
         mtsPlayerLimbScaleY = sourcePart.getPlayerLimbScaleY();
         mtsPlayerLimbScaleZ = sourcePart.getPlayerLimbScaleZ();

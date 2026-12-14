@@ -22,6 +22,7 @@ eligible target across vehicles and parts wins.
       "applyAfter": "starter_key",
       "pos": [-0.42, 1.08, 0.51],
       "limbScale": [0.75, 1.0, 0.75],
+      "stretchingFactor": 0.5,
       "duration": 4,
       "lingerDuration": 6,
       "oneShot": true,
@@ -66,9 +67,10 @@ eligible target across vehicles and parts wins.
 | --- | --- | --- | --- |
 | `limb` | Yes | — | Limb to control: `armleft`, `armright`, `legleft`, or `legright`. |
 | `seatSlot` | Seated only | — | Zero-based seat slot indices, such as `[6, 7, 8]`. Vehicle entries use seats mounted directly on the vehicle. Part entries use seats mounted directly on the defining part or one of its mounting parents. Omit for exterior entries and for an entry targeting the defining seat part's own rider. |
-| `applyAfter` | Yes | — | `objectName` of an entry in the defining model's `rendering.animatedObjects` whose complete animated transform is applied to the target. |
-| `pos` | Yes | — | Attachment coordinate in the defining model's local space. The exact center of the hand or foot end face reaches this point. |
+| `applyAfter` | Yes | — | An `objectName` in the defining model's `rendering.animatedObjects`, or `partSlot_N` to follow the part installed in zero-based slot `N` on the defining vehicle or part. |
+| `pos` | Yes | — | Attachment coordinate in the defining model's local space for an animated-object target, or in the installed part's local model space for a slot target. The exact center of the hand or foot end face reaches this point. |
 | `limbScale` | No | `[1, 1, 1]` | Local X/Y/Z scale for the limb. Scaling remains anchored at the end-face center, so changing it does not move the attachment point. |
+| `stretchingFactor` | No | `1` | Fraction of the length adjustment applied to the limb, from `0` to `1`. At `1` the limb stretches the full distance. At `0.5` it stretches halfway from its resting length to the required length. At `0` it keeps its resting length. The hand or foot stays at the target. |
 | `range` | Exterior only | — | Maximum distance in blocks from `pos` to the center of the player's torso. An exterior entry omits `seatSlot`, uses a positive `range`, and overrides only its targeted limb. |
 | `activeAnimations` | No | Always active | Normal MTS animation list that controls whether this entry is eligible. |
 | `duration` | No | `10` | Reach and release transition time in ticks. Use `0` for an immediate transition. After the reach, the target follows `applyAfter` directly without transition lag. |
@@ -113,13 +115,21 @@ the part model's origin.
 For a part placed in the world, use a positive `range` to let a standing
 player reach its target.
 
+Use `"applyAfter": "partSlot_4"` for a grip on the part installed in the
+fifth slot of the defining vehicle or part. Measure `pos` from the installed
+part's model origin. The grip follows the part's placement, scale, and motion,
+including slot animations and the part's own movement animations. Empty or
+hidden slots make the target unavailable. An exact animated-object name takes
+precedence if it matches the slot name.
+
 ## Grip override parameters
 
 | Parameter | Required | Default | Function |
 | --- | --- | --- | --- |
 | `pos` | Yes | — | Replacement attachment coordinate. |
-| `applyAfter` | No | Parent value | Replacement animated-object name. |
+| `applyAfter` | No | Parent value | Replacement animated-object name or `partSlot_N` target. |
 | `limbScale` | No | Parent value | Replacement local X/Y/Z limb scale. |
+| `stretchingFactor` | No | Parent value | Replacement stretch fraction from `0` to `1`. |
 | `activeAnimations` | No | Always active | Normal MTS animation list controlling this override. Overrides are checked in list order. |
 | `duration` | No | Parent value | Transition time for changing to or from this grip. |
 | `lingerDuration` | No | Parent value | Linger or one-shot resting time for this grip. |
@@ -129,9 +139,10 @@ player reach its target.
 ## Load-time validation
 
 On pack load and hotload, entries with conflicting or missing seat and range
-selectors, invalid ranges, or unknown `applyAfter` names are logged and skipped.
-This includes `applyAfter` on grip overrides. The rest of the vehicle or part
-loads normally. Entries on other pack items are logged and cleared.
+selectors, invalid ranges or stretch fractions, or unknown `applyAfter`
+targets are logged and skipped. This includes invalid grip overrides.
+The rest of the vehicle or part loads normally. Entries on other pack items
+are logged and cleared.
 
 Schema errors are not covered by this and fail the whole vehicle, as they do for
 any other field: a `limb` value that is not one of the four lowercase names, a
@@ -140,8 +151,9 @@ array. A slot index with no eligible seat produces no pose.
 
 ## Rendering
 
-The limb rotates from its vanilla shoulder or hip and stretches along its local
-length to reach the target. Clothing parts inherit the transform.
+The limb rotates from its vanilla shoulder or hip. Reducing `stretchingFactor`
+shifts the rendered limb along its length so the hand or foot stays on target
+while the shoulder or hip pivot stays fixed. Clothing parts inherit the transform.
 
 In first person, the vanilla hand is replaced only for arms that an animation
 controls (including during their release), so a held item in the other hand is
