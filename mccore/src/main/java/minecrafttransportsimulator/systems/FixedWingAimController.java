@@ -14,6 +14,11 @@ public final class FixedWingAimController {
     private static final double MAX_INTEGRAL_INPUT = 0.4;
     private static final double AGGRESSIVE_TURN_ANGLE = 10.0;
     private static final double MAX_PRECISION_STIFFNESS = 0.1;
+    private static final double MAX_TURN_STIFFNESS = 0.6;
+    //Ask for a small margin over the physical turn limit so that pitch and
+    //yaw share the same command vector before the solver applies its limit.
+    private static final double MAX_TURN_COMMAND = Math.toRadians(2D);
+    private static final double MAX_AIRFLOW_COMPENSATION = 10D;
     private static final double SETTLING_ANGLE = 3.0;
     private static final double FLIGHT_PATH_CAPTURE_ANGLE = 1.5;
     private static final int FLIGHT_PATH_CAPTURE_TICKS = 3;
@@ -26,10 +31,12 @@ public final class FixedWingAimController {
     private final Point3D integralInputs = new Point3D();
     private final Point3D dampingTimes = new Point3D();
     private final Point3D controlResponses = new Point3D();
+    private final Point3D rateRetention = new Point3D();
     private final Point3D precisionGains = new Point3D();
     private final Point3D angularRate = new Point3D();
     private final Point3D tempLocal = new Point3D();
     private final Point3D tempRight = new Point3D();
+    private final Point3D localAirflow = new Point3D();
     private final Point3D mouseAimForward = new Point3D();
     private final RotationMatrix aimOrientation = new RotationMatrix();
     private double previousAimYaw;
@@ -37,7 +44,6 @@ public final class FixedWingAimController {
     private boolean hasPreviousAim;
     private int settledTicks;
     private boolean flightPathAligned;
-    private boolean flightPathTrimPending;
     private double settlingDamping;
     private double lastTurnDirection = 1;
 
@@ -46,7 +52,6 @@ public final class FixedWingAimController {
         hasPreviousAim = false;
         settledTicks = 0;
         flightPathAligned = false;
-        flightPathTrimPending = false;
         settlingDamping = 0;
         lastTurnDirection = 1;
     }
@@ -57,18 +62,6 @@ public final class FixedWingAimController {
 
     public boolean isFlightPathAligned() {
         return flightPathAligned;
-    }
-
-    /**Rebase the learned trim once velocity no longer has an angle to the nose.**/
-    public void rebaseFlightPathTrim(EntityVehicleF_Physics aircraft) {
-        if (flightPathTrimPending) {
-            integralInputs.x = clamp((EntityVehicleF_Physics.ELEVATOR_LIFT_OFFSET - aircraft.elevatorTrimVar.currentValue)
-                    / EntityVehicleF_Physics.MAX_ELEVATOR_ANGLE, -MAX_INTEGRAL_INPUT, MAX_INTEGRAL_INPUT);
-            integralInputs.y = clamp(-aircraft.rudderTrimVar.currentValue / EntityVehicleF_Physics.MAX_RUDDER_ANGLE, -MAX_INTEGRAL_INPUT, MAX_INTEGRAL_INPUT);
-            aircraft.elevatorInputVar.setTo(integralInputs.x * EntityVehicleF_Physics.MAX_ELEVATOR_ANGLE, false);
-            aircraft.rudderInputVar.setTo(integralInputs.y * EntityVehicleF_Physics.MAX_RUDDER_ANGLE, false);
-            flightPathTrimPending = false;
-        }
     }
 
     private void updateAssistance(EntityVehicleF_Physics aircraft, double aimYaw, double aimPitch, int overrides, double angleOffTarget) {
@@ -86,12 +79,12 @@ public final class FixedWingAimController {
         if (!flying || angleOffTarget > SETTLING_ANGLE || aimChange > RELEASE_TARGET_STEP) {
             settledTicks = 0;
             flightPathAligned = false;
-            flightPathTrimPending = false;
         } else if (!flightPathAligned) {
             settledTicks = angleOffTarget <= FLIGHT_PATH_CAPTURE_ANGLE && aimChange <= CAPTURE_TARGET_STEP ? settledTicks + 1 : 0;
             if (settledTicks >= FLIGHT_PATH_CAPTURE_TICKS) {
                 flightPathAligned = true;
-                flightPathTrimPending = true;
+                integralInputs.x = 0;
+                integralInputs.y = 0;
             }
         }
     }
@@ -150,44 +143,46 @@ public final class FixedWingAimController {
         double blend = Math.min(1D, angleOffTarget / AGGRESSIVE_TURN_ANGLE);
         double rollInput = wingsLevelRoll + aggressiveRoll * blend;
 
-        // A proportional command alone can balance the aircraft's restoring
-        // moments before the nose reaches the cursor.  Learn only the small trim
-        // correction needed to remove that residual error, retaining the original
-        // response for turns.  Never accumulate against the ground or a manual input.
-        boolean canIntegrate = aircraft.groundDeviceCollective.isAirborne()
-                && aircraft.axialVelocity > 0.25D && angleOffTarget < AGGRESSIVE_TURN_ANGLE;
-        if (canIntegrate) {
-            aircraft.getControlDampingTime(dampingTimes, controlResponses, precisionGains, AUTOPILOT_GAIN, MAX_PRECISION_STIFFNESS);
+        if (aircraft.groundDeviceCollective.isAirborne() && aircraft.axialVelocity > 0.25D) {
+            aircraft.getControlDampingTime(dampingTimes, controlResponses, precisionGains, rateRetention, AUTOPILOT_GAIN, MAX_PRECISION_STIFFNESS);
             aircraft.getAngularVelocity(angularRate);
-        }
-        //Learn steady trim after the turn has slowed; integrating a large
-        //transient error stores an extra turn command that causes an arrival wobble.
-        double pitchTrimError = Math.abs(angularRate.x) < 0.2D || pitchInput * integralInputs.x < 0 ? pitchInput : 0;
-        double yawTrimError = Math.abs(angularRate.y) < 0.2D || yawInput * integralInputs.y < 0 ? yawInput : 0;
-        double trimLearning = flightPathAligned ? 0.1D : 1D;
-        integralInputs.set(updateIntegral(integralInputs.x, pitchTrimError * trimLearning, canIntegrate && !keyboardPitch),
-                updateIntegral(integralInputs.y, yawTrimError * trimLearning, canIntegrate && !keyboardYaw),
-                updateIntegral(integralInputs.z, rollInput, canIntegrate && !keyboardRoll));
-        //Fade the correction out before leaving the precision window, avoiding
-        //a sudden change in surface deflection when a turn crosses its boundary.
-        double precisionBlend = clamp(2D * (AGGRESSIVE_TURN_ANGLE - angleOffTarget) / AGGRESSIVE_TURN_ANGLE, 0, 1);
-        if (canIntegrate) {
-            //Limit only the final capture loop's stiffness, not the aircraft's
-            //physical rate or the original commands used for larger maneuvers.
-            pitchInput *= 1D - precisionBlend * (1D - precisionGains.x);
-            yawInput *= 1D - precisionBlend * (1D - precisionGains.y);
-            rollInput *= 1D - precisionBlend * (1D - precisionGains.z);
-        }
-        pitchInput += integralInputs.x * precisionBlend;
-        yawInput += integralInputs.y * precisionBlend;
-        rollInput += integralInputs.z * precisionBlend;
-        if (canIntegrate) {
-            pitchInput = dampApproach(pitchInput, -Math.toRadians(angularRate.x) * AUTOPILOT_GAIN, precisionBlend * dampingTimes.x,
-                    aircraft.elevatorInputVar.currentValue / EntityVehicleF_Physics.MAX_ELEVATOR_ANGLE, controlResponses.x);
-            yawInput = dampApproach(yawInput, -Math.toRadians(angularRate.y) * AUTOPILOT_GAIN, precisionBlend * dampingTimes.y,
-                    aircraft.rudderInputVar.currentValue / EntityVehicleF_Physics.MAX_RUDDER_ANGLE, controlResponses.y);
-            rollInput = dampApproach(rollInput, Math.toRadians(angularRate.z) * AUTOPILOT_GAIN, precisionBlend * dampingTimes.z,
-                    aircraft.aileronInputVar.currentValue / EntityVehicleF_Physics.MAX_AILERON_ANGLE, controlResponses.z);
+
+            //Learn residual trim after the turn slows. Fade it out at the
+            //precision boundary and clear it for axes taken over by the pilot.
+            boolean canIntegrate = angleOffTarget < AGGRESSIVE_TURN_ANGLE;
+            double pitchTrimError = Math.abs(angularRate.x) < 0.2D || pitchInput * integralInputs.x < 0 ? pitchInput : 0;
+            double yawTrimError = Math.abs(angularRate.y) < 0.2D || yawInput * integralInputs.y < 0 ? yawInput : 0;
+            double trimLearning = flightPathAligned ? 0.1D : 1D;
+            integralInputs.set(updateIntegral(integralInputs.x, pitchTrimError * trimLearning, canIntegrate && !keyboardPitch),
+                    updateIntegral(integralInputs.y, yawTrimError * trimLearning, canIntegrate && !keyboardYaw),
+                    updateIntegral(integralInputs.z, rollInput * precisionGains.z, canIntegrate && !keyboardRoll));
+            double precisionBlend = clamp(2D * (1D - blend), 0D, 1D);
+
+            //Limit response throughout the turn. Interpolating directly in
+            //angle would give a quadratic command and a sharp change near capture.
+            double gainBlend = SETTLING_ANGLE / Math.max(SETTLING_ANGLE, angleOffTarget);
+            double maxStiffness = MAX_TURN_STIFFNESS + (MAX_PRECISION_STIFFNESS - MAX_TURN_STIFFNESS) * gainBlend;
+            double turnStiffness = Math.min(maxStiffness, MAX_TURN_COMMAND / Math.max(0.000001D, Math.hypot(tempLocal.x, tempLocal.y)));
+            pitchInput *= getCommandGain(controlResponses.x, turnStiffness);
+            yawInput *= getCommandGain(controlResponses.y, turnStiffness);
+            rollInput *= getCommandGain(controlResponses.z, maxStiffness);
+
+            pitchInput += integralInputs.x * precisionBlend;
+            yawInput += integralInputs.y * precisionBlend;
+            rollInput += integralInputs.z * precisionBlend;
+
+            //Heavy aircraft need to start braking before the precision window.
+            pitchInput = dampApproach(pitchInput, -Math.toRadians(angularRate.x) * AUTOPILOT_GAIN, dampingTimes.x, rateRetention.x, controlResponses.x);
+            yawInput = dampApproach(yawInput, -Math.toRadians(angularRate.y) * AUTOPILOT_GAIN, dampingTimes.y, rateRetention.y, controlResponses.y);
+            rollInput = dampApproach(rollInput, Math.toRadians(angularRate.z) * AUTOPILOT_GAIN, dampingTimes.z, rateRetention.z, controlResponses.z);
+
+            //Balance the tail after rate feedback so a change in airflow does not
+            //get damped as a steering command. Leave severe slips free to recover.
+            localAirflow.set(aircraft.motion).normalize().reOrigin(aircraft.orientation);
+            pitchInput += (aircraft.getAirborneElevatorOffset() - airflowAngle(localAirflow.y)) / EntityVehicleF_Physics.MAX_ELEVATOR_ANGLE;
+            yawInput += airflowAngle(localAirflow.x) / EntityVehicleF_Physics.MAX_RUDDER_ANGLE;
+        } else {
+            integralInputs.set(0, 0, 0);
         }
 
         // Clamp to control surface limits.
@@ -195,27 +190,36 @@ public final class FixedWingAimController {
         double maxElev = EntityVehicleF_Physics.MAX_ELEVATOR_ANGLE;
         double maxRud = EntityVehicleF_Physics.MAX_RUDDER_ANGLE;
 
+        //The solver adds the pilot's trim to each surface. Compensate it
+        //directly on assisted axes so even full trim cannot exhaust the integrator.
         //Leave axes under manual control untouched.
         if (!keyboardRoll) {
-            double aileronValue = clamp(rollInput * maxAil, -maxAil, maxAil);
+            double aileronValue = clamp(rollInput * maxAil - aircraft.aileronTrimVar.currentValue, -maxAil, maxAil);
             aircraft.aileronInputVar.setTo(aileronValue, false);
         }
         if (!keyboardPitch) {
-            double elevatorValue = clamp(pitchInput * maxElev, -maxElev, maxElev);
+            double elevatorValue = clamp(pitchInput * maxElev - aircraft.elevatorTrimVar.currentValue, -maxElev, maxElev);
             aircraft.elevatorInputVar.setTo(elevatorValue, false);
         }
         if (!keyboardYaw) {
-            double rudderValue = clamp(yawInput * maxRud, -maxRud, maxRud);
+            double rudderValue = clamp(yawInput * maxRud - aircraft.rudderTrimVar.currentValue, -maxRud, maxRud);
             aircraft.rudderInputVar.setTo(rudderValue, false);
         }
     }
 
-    private static double dampApproach(double input, double closingRate, double lead, double currentInput, double response) {
-        //Brake the accumulated rotation, including the rate change caused by this
-        //new command.  Solving the rate feedback implicitly avoids alternating
-        //full deflections when the angular response is faster than the tick rate.
+    private static double airflowAngle(double component) {
+        return clamp(Math.toDegrees(Math.asin(clamp(component, -1D, 1D))), -MAX_AIRFLOW_COMPENSATION, MAX_AIRFLOW_COMPENSATION);
+    }
+
+    private static double getCommandGain(double response, double maxStiffness) {
+        return response > maxStiffness ? maxStiffness / response : 1D;
+    }
+
+    private static double dampApproach(double input, double closingRate, double lead, double retention, double response) {
+        //Predict the next rate using the same implicit step as the force solver.
+        //The current angular velocity already includes the previous command.
         double feedback = lead * response;
-        return Double.isFinite(closingRate) ? (input - closingRate * lead + feedback * currentInput) / (1D + feedback) : input;
+        return Double.isFinite(closingRate) ? (input - closingRate * lead * retention) / (1D + feedback) : input;
     }
 
     private static double updateIntegral(double correction, double input, boolean enabled) {

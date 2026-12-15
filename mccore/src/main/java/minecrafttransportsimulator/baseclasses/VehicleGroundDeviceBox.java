@@ -230,6 +230,7 @@ public class VehicleGroundDeviceBox {
         isUsingLiquidBoxes = false;
         collisionDepth = 0;
 
+        //Apply the local tick rotation before the vehicle's world orientation, as in moveVehicle.
         Point3D vehicleMotionOffset = vehicle.motion.copy().scale(vehicle.speedFactor);
         if (vehicleMotionOffset.y == 0 && vehicle.towedByConnection != null && !vehicle.towedByConnection.hookupConnection.mounted) {
             //Need to add a super-small amount of -y motion here.
@@ -257,7 +258,7 @@ public class VehicleGroundDeviceBox {
                     solidBox.localCenter.z = treadZCurrentOffset;
                     contactPoint.set(solidBox.localCenter);
                     contactPoint.add(0D, -solidBox.heightRadius, 0D);
-                    solidBox.globalCenter.set(solidBox.localCenter).rotate(vehicle.orientation).rotate(vehicle.rotation).add(vehicle.position).add(vehicleMotionOffset);
+                    solidBox.globalCenter.set(solidBox.localCenter).rotate(vehicle.rotation).rotate(vehicle.orientation).add(vehicle.position).add(vehicleMotionOffset);
 
                     //Check for air at position and below.  We might not be colliding with any blocks, but might have air below some.
                     //We need to not be either in or on top of air blocks to function properly.
@@ -290,7 +291,7 @@ public class VehicleGroundDeviceBox {
                     solidBox.localCenter.z = treadZBestOffset;
                     contactPoint.set(solidBox.localCenter);
                     contactPoint.add(0D, -solidBox.heightRadius, 0D);
-                    solidBox.globalCenter.set(solidBox.localCenter).rotate(vehicle.orientation).rotate(vehicle.rotation).add(vehicle.position).add(vehicleMotionOffset);
+                    solidBox.globalCenter.set(solidBox.localCenter).rotate(vehicle.rotation).rotate(vehicle.orientation).add(vehicle.position).add(vehicleMotionOffset);
                     vehicle.world.updateBoundingBoxCollisions(solidBox, vehicleMotionOffset, false);
                 }
 
@@ -307,7 +308,7 @@ public class VehicleGroundDeviceBox {
                 solidBox.localCenter.z = treadZBestOffset;
                 contactPoint.set(solidBox.localCenter);
                 contactPoint.add(0D, -solidBox.heightRadius, 0D);
-                solidBox.globalCenter.set(solidBox.localCenter).rotate(vehicle.orientation).rotate(vehicle.rotation).add(vehicle.position).add(vehicleMotionOffset);
+                solidBox.globalCenter.set(solidBox.localCenter).rotate(vehicle.rotation).rotate(vehicle.orientation).add(vehicle.position).add(vehicleMotionOffset);
                 vehicle.world.updateBoundingBoxCollisions(solidBox, vehicleMotionOffset, false);
                 contactedEntity = checkEntityCollisions(vehicleMotionOffset);
                 isCollided = contactedEntity || !solidBox.collidingBlockPositions.isEmpty();
@@ -364,7 +365,7 @@ public class VehicleGroundDeviceBox {
 
         //Try liquids if we don't have the solid boxes on the ground.
         if (!isAbleToDoGroundOperations && (!liquidDevices.isEmpty() || !liquidCollisionBoxes.isEmpty())) {
-            liquidBox.globalCenter.set(liquidBox.localCenter).rotate(vehicle.orientation).rotate(vehicle.rotation).add(vehicle.position).add(vehicleMotionOffset);
+            liquidBox.globalCenter.set(liquidBox.localCenter).rotate(vehicle.rotation).rotate(vehicle.orientation).add(vehicle.position).add(vehicleMotionOffset);
             vehicle.world.updateBoundingBoxCollisions(liquidBox, vehicleMotionOffset, false);
             isCollided = !liquidBox.collidingBlockPositions.isEmpty();
             collisionDepth = -liquidBox.currentCollisionDepth.y;
@@ -410,7 +411,7 @@ public class VehicleGroundDeviceBox {
      */
     public boolean collidedWithTransform(TransformationMatrix transform, Point3D groundMotion) {
         //Transform operates off contact points, so get the world-based transform delta the transform will apply to our contact point.
-        Point3D vehicleMotionOffset = contactPoint.copy().transform(transform).subtract(contactPoint).rotate(vehicle.orientation).rotate(vehicle.rotation).addScaled(vehicle.motion, vehicle.speedFactor).add(groundMotion);
+        Point3D vehicleMotionOffset = contactPoint.copy().transform(transform).subtract(contactPoint).rotate(vehicle.rotation).rotate(vehicle.orientation).addScaled(vehicle.motion, vehicle.speedFactor).add(groundMotion);
         if (!groundDevices.isEmpty()) {
             if (vehicle.world.checkForCollisions(solidBox, vehicleMotionOffset, false, false)) {
                 return false;

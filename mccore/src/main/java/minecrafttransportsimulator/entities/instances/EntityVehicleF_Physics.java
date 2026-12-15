@@ -92,6 +92,7 @@ public class EntityVehicleF_Physics extends AEntityVehicleE_Powered {
     public double indicatedSpeed;
     private boolean hasRotors;
     private double trackAngle;
+    private double airborneElevatorOffset;
     private final Point3D normalizedVelocityVector = new Point3D();
     private final Point3D verticalVector = new Point3D();
     private final Point3D sideVector = new Point3D();
@@ -155,6 +156,9 @@ public class EntityVehicleF_Physics extends AEntityVehicleE_Powered {
     private static final double TURN_REFERENCE_SPEED = 8.0; //Motion units per tick.
     private static final double MAX_TURN_SPEED_PENALTY = 0.25;
     private static final double MAX_ROLL_RATE = 2.5;
+    //The pre-stall lift curve reaches its peak at 15 degrees.
+    private static final double LIFT_CURVE_SLOPE = 90D / 15D;
+    private static final double MAX_LIFT_RESPONSE = 0.4D;
     private static final double FLIGHT_PATH_RESPONSE = 0.25;
     private static final double FREE_FLIGHT_PATH_ANGLE = 5.0;
 
@@ -209,10 +213,8 @@ public class EntityVehicleF_Physics extends AEntityVehicleE_Powered {
         world.beginProfiling("VehicleF_Level", true);
         indicatedSpeed = axialVelocity * speedFactor * 20;
 
-        //Set vectors.
-        verticalVector.set(0D, 1D, 0D).rotate(orientation);
-        normalizedVelocityVector.set(motion).normalize();
-        sideVector.set(1D, 0D, 0D).rotate(orientation);
+        //Refresh instrument readings after movement and collision corrections.
+        updateAirflowVectors();
         //Ground correction and collision handling may have cancelled the physical rotation.
         if (!groundDeviceCollective.isAirborne() || rotation.angles.isZero()) {
             angularMomentum.set(0, 0, 0);
@@ -221,6 +223,12 @@ public class EntityVehicleF_Physics extends AEntityVehicleE_Powered {
             mouseAimControlVar.setActive(false, true);
         }
         world.endProfiling();
+    }
+
+    private void updateAirflowVectors() {
+        verticalVector.set(0D, 1D, 0D).rotate(orientation);
+        normalizedVelocityVector.set(motion).normalize();
+        sideVector.set(1D, 0D, 0D).rotate(orientation);
     }
 
     @Override
@@ -419,7 +427,11 @@ public class EntityVehicleF_Physics extends AEntityVehicleE_Powered {
                 thrustForce.add(towingThrustForce);
             }
 
-            //Get the track angle.  This is used for control surfaces.
+            //At spawn or after an external motion change the previous tick's
+            //instrument vectors may not describe the current airflow.
+            if (useAngularInertia) {
+                updateAirflowVectors();
+            }
             trackAngle = -Math.toDegrees(Math.asin(verticalVector.dotProduct(normalizedVelocityVector, true)));
 
             //Remove pitch and roll torque if we aren't supposed to use it.
@@ -442,9 +454,20 @@ public class EntityVehicleF_Physics extends AEntityVehicleE_Powered {
 
             //Get the lift coefficients and states for control surfaces.
             double yawAngleDelta = Math.toDegrees(Math.asin(sideVector.dotProduct(normalizedVelocityVector, true)));
-            wingLiftCoeff = getLiftCoeff(trackAngle, 2 + flapActualAngleVar.currentValue / MAX_FLAP_ANGLE_REFERENCE);
+            double maxWingLift = 2 + flapActualAngleVar.currentValue / MAX_FLAP_ANGLE_REFERENCE;
+            double axialPressure = 0.5D * airDensity * axialVelocity * axialVelocity;
+            double dynamicPressure = 0.5D * airDensity * velocity * velocity;
+            double peakWingForce = axialPressure * wingAreaVar.currentValue * maxWingLift;
+            gravitationalForce = !ballastVolumeVar.isActive || outOfHealth ? currentMass * 0.0245D * gravityFactorVar.currentValue : 0;
+            //Prepare the airborne incidence during the takeoff roll as well.
+            //The instructor needs it on the first tick after ground contact ends.
+            if (fixedWing) {
+                airborneElevatorOffset = getLevelFlightOffset(peakWingForce, gravitationalForce);
+            }
+            double elevatorOffset = useAngularInertia ? airborneElevatorOffset : ELEVATOR_LIFT_OFFSET;
+            wingLiftCoeff = getLiftCoeff(trackAngle, maxWingLift);
             aileronLiftCoeff = getLiftCoeff((aileronAngleVar.currentValue + aileronTrimVar.currentValue), 2);
-            elevatorLiftCoeff = getLiftCoeff(ELEVATOR_LIFT_OFFSET + trackAngle - (elevatorAngleVar.currentValue + elevatorTrimVar.currentValue), 2);
+            elevatorLiftCoeff = getLiftCoeff(elevatorOffset + trackAngle - (elevatorAngleVar.currentValue + elevatorTrimVar.currentValue), 2);
             rudderLiftCoeff = getLiftCoeff(yawAngleDelta - (rudderAngleVar.currentValue + rudderTrimVar.currentValue), 2);
 
             //Get the drag coefficient and force.
@@ -463,11 +486,15 @@ public class EntityVehicleF_Physics extends AEntityVehicleE_Powered {
                 }
             }
             if (definition.motorized.crossSectionalArea > 0) {
-                dragForce = 0.5F * airDensity * velocity * velocity * definition.motorized.crossSectionalArea * dragCoeff;
+                dragForce = dynamicPressure * definition.motorized.crossSectionalArea * dragCoeff;
             } else if (wingSpanVar.currentValue > 0) {
-                dragForce = 0.5F * airDensity * velocity * velocity * wingAreaVar.currentValue * (dragCoeff + wingLiftCoeff * wingLiftCoeff / (Math.PI * wingSpanVar.currentValue * wingSpanVar.currentValue / wingAreaVar.currentValue * 0.8));
+                dragForce = dynamicPressure * wingAreaVar.currentValue * (dragCoeff + wingLiftCoeff * wingLiftCoeff / (Math.PI * wingSpanVar.currentValue * wingSpanVar.currentValue / wingAreaVar.currentValue * 0.8));
             } else {
-                dragForce = 0.5F * airDensity * velocity * velocity * 5.0F * dragCoeff;
+                dragForce = dynamicPressure * 5.0F * dragCoeff;
+            }
+
+            if (useAngularInertia && dragForce > 0) {
+                dragForce = getDragImpulse(dragForce, currentMass * velocity);
             }
 
             //Get ballast force.
@@ -491,16 +518,16 @@ public class EntityVehicleF_Physics extends AEntityVehicleE_Powered {
             }
 
             //Get all other forces.
-            wingForce = 0.5F * airDensity * axialVelocity * axialVelocity * wingAreaVar.currentValue * wingLiftCoeff;
+            wingForce = axialPressure * wingAreaVar.currentValue * wingLiftCoeff;
             //Helicopters have rotors and shouldn't do control surface calculations.
             if (hasRotors) {
                 aileronForce = 0;
                 elevatorForce = 0;
                 rudderForce = 0;
             } else {
-                aileronForce = 0.5F * airDensity * axialVelocity * axialVelocity * aileronAreaVar.currentValue * aileronLiftCoeff;
-                elevatorForce = 0.5F * airDensity * axialVelocity * axialVelocity * elevatorAreaVar.currentValue * elevatorLiftCoeff;
-                rudderForce = 0.5F * airDensity * axialVelocity * axialVelocity * rudderAreaVar.currentValue * rudderLiftCoeff;
+                aileronForce = axialPressure * aileronAreaVar.currentValue * aileronLiftCoeff;
+                elevatorForce = axialPressure * elevatorAreaVar.currentValue * elevatorLiftCoeff;
+                rudderForce = axialPressure * rudderAreaVar.currentValue * rudderLiftCoeff;
             }
 
             //Get torques.  Point for ailerons is 0.75% to the edge of the wing.
@@ -559,9 +586,6 @@ public class EntityVehicleF_Physics extends AEntityVehicleE_Powered {
                 ballastForce = 0;
             }
 
-            //Finally, get gravity.  Blimps sink when dead.
-            gravitationalForce = !ballastVolumeVar.isActive || outOfHealth ? currentMass * 0.0245D * gravityFactorVar.currentValue : 0;
-
             if (waterBallastFactorVar.isActive && world.isBlockLiquid(position)) {
                 gravitationalForce -= gravitationalForce * waterBallastFactorVar.currentValue;
                 elevatorTorque = -orientation.angles.x * 2;
@@ -569,7 +593,8 @@ public class EntityVehicleF_Physics extends AEntityVehicleE_Powered {
             }
 
             //Add all forces to the main force matrix and apply them.
-            if (ConfigSystem.settings.general.maxFlightHeight.value > 0 && position.y > ConfigSystem.settings.general.maxFlightHeight.value) {
+            boolean aboveFlightCeiling = ConfigSystem.settings.general.maxFlightHeight.value > 0 && position.y > ConfigSystem.settings.general.maxFlightHeight.value;
+            if (aboveFlightCeiling) {
                 wingForce = 0;
                 thrustForce.y = 0;
             }
@@ -577,6 +602,10 @@ public class EntityVehicleF_Physics extends AEntityVehicleE_Powered {
             totalForce.add(thrustForce);
             totalForce.addScaled(normalizedVelocityVector, -dragForce);
             totalForce.y += ballastForce - gravitationalForce;
+            boolean liftEnabled = useAngularInertia && !aboveFlightCeiling && !outOfHealth && wingAreaVar.currentValue > 0;
+            if (liftEnabled) {
+                limitLiftResponse(totalForce, verticalVector, normalizedVelocityVector, peakWingForce, currentMass * velocity);
+            }
             motion.addScaled(totalForce, 1 / currentMass);
 
             //Add all torques to the main torque matrix and apply them.
@@ -597,8 +626,8 @@ public class EntityVehicleF_Physics extends AEntityVehicleE_Powered {
                 //Rotation changes the airflow at each surface by rate * arm.
                 //The lift-curve slope at neutral is 12 per radian, giving damping
                 //proportional to airspeed rather than an artificial extra inertia.
-                double q = 0.5D * airDensity * axialVelocity * axialVelocity;
-                double damping = 12D * q / Math.max(0.1D, axialVelocity);
+                double controlPressure = 2D * LIFT_CURVE_SLOPE * axialPressure;
+                double damping = controlPressure / Math.max(0.1D, axialVelocity);
                 double tailArmSquared = definition.motorized.tailDistance * definition.motorized.tailDistance;
                 double rollArm = wingSpanVar.currentValue * 0.5D * 0.75D;
                 double rollDampingArea = Math.max(wingAreaVar.currentValue * wingSpanVar.currentValue * wingSpanVar.currentValue / 12D,
@@ -612,9 +641,9 @@ public class EntityVehicleF_Physics extends AEntityVehicleE_Powered {
                     rotationalDamping.y += settlingDamping;
                 }
                 double tailArm = Math.abs(definition.motorized.tailDistance);
-                controlAcceleration.set(12D * q * Math.max(0, elevatorAreaVar.currentValue) * tailArm / momentPitch,
-                        12D * q * Math.max(0, rudderAreaVar.currentValue) * tailArm / momentYaw,
-                        12D * q * Math.max(0, aileronAreaVar.currentValue) * Math.abs(rollArm) / momentRoll);
+                controlAcceleration.set(controlPressure * Math.max(0, elevatorAreaVar.currentValue) * tailArm / momentPitch,
+                        controlPressure * Math.max(0, rudderAreaVar.currentValue) * tailArm / momentYaw,
+                        controlPressure * Math.max(0, aileronAreaVar.currentValue) * Math.abs(rollArm) / momentRoll);
                 //Treat damping and the tail's restoring moment implicitly.  The
                 //latter changes as the nose rotates relative to the airflow during
                 //this tick; leaving it explicit makes high-speed flight numerically stiff.
@@ -624,11 +653,10 @@ public class EntityVehicleF_Physics extends AEntityVehicleE_Powered {
             } else if (fixedWing) {
                 //Grounded aircraft retain the existing force response; contact
                 //correction must not become persistent airborne angular momentum.
-                double q = 0.5D * airDensity * axialVelocity * axialVelocity;
                 double rollArm = wingSpanVar.currentValue * 0.5D * 0.75D;
-                totalTorque.x /= (1D + q * elevatorAreaVar.currentValue * definition.motorized.tailDistance * definition.motorized.tailDistance * 4D / momentPitch);
-                totalTorque.y /= (1D + q * rudderAreaVar.currentValue * definition.motorized.tailDistance * definition.motorized.tailDistance * 4D / momentYaw);
-                totalTorque.z /= (1D + q * aileronAreaVar.currentValue * rollArm * rollArm * 4D / momentRoll);
+                totalTorque.x /= (1D + axialPressure * elevatorAreaVar.currentValue * definition.motorized.tailDistance * definition.motorized.tailDistance * 4D / momentPitch);
+                totalTorque.y /= (1D + axialPressure * rudderAreaVar.currentValue * definition.motorized.tailDistance * definition.motorized.tailDistance * 4D / momentYaw);
+                totalTorque.z /= (1D + axialPressure * aileronAreaVar.currentValue * rollArm * rollArm * 4D / momentRoll);
             }
 
             //If we have skid-steer, yaw directly off the rudder.  This doesn't depend on airspeed, so it lets us turn in place.
@@ -646,7 +674,12 @@ public class EntityVehicleF_Physics extends AEntityVehicleE_Powered {
             }
             rotation.angles.set(totalTorque).add(rotorRotation);
             if (useAngularInertia) {
-                limitFixedWingTurnRate(rotation.angles);
+                double speed = motion.length();
+                double turnLimit = getFixedWingTurnRateLimit(speed);
+                boolean inFlight = !outOfHealth && speed * speedFactor * 20D >= MIN_FLIGHT_PATH_SPEED;
+                if (inFlight) {
+                    limitFixedWingTurnRate(rotation.angles, Math.toDegrees(turnLimit));
+                }
                 angularMomentum.set(rotation.angles).scale(Math.PI / 180D);
                 angularMomentum.x *= momentPitch;
                 angularMomentum.y *= momentYaw;
@@ -662,7 +695,11 @@ public class EntityVehicleF_Physics extends AEntityVehicleE_Powered {
                 } else {
                     rotation.setToZero();
                 }
-                updateFixedWingFlightPath();
+                //Use total airspeed for recovery from a sideslip. Axial speed
+                //can be zero even when there is enough speed to fly once aligned.
+                if (inFlight && liftEnabled && dynamicPressure * wingAreaVar.currentValue * maxWingLift >= gravitationalForce) {
+                    updateFixedWingFlightPath(speed, turnLimit);
+                }
             }
         } else if (!lockedOnRoad) {
             towedByConnection.hookupPriorPosition.set(towedByConnection.hookupCurrentPosition);
@@ -895,54 +932,86 @@ public class EntityVehicleF_Physics extends AEntityVehicleE_Powered {
     }
 
     /**Shared flight envelope for cursor, keyboard, and joystick control.**/
-    private void limitFixedWingTurnRate(Point3D rate) {
-        if (!outOfHealth && motion.length() * speedFactor * 20D >= MIN_FLIGHT_PATH_SPEED) {
-            double turnRate = Math.hypot(rate.x, rate.y);
-            double limit = Math.toDegrees(getFixedWingTurnRateLimit());
-            if (turnRate > limit) {
-                rate.x *= limit / turnRate;
-                rate.y *= limit / turnRate;
-            }
-            rate.z = Math.max(-MAX_ROLL_RATE, Math.min(MAX_ROLL_RATE, rate.z));
+    private static void limitFixedWingTurnRate(Point3D rate, double limit) {
+        double turnRate = Math.hypot(rate.x, rate.y);
+        if (turnRate > limit) {
+            rate.x *= limit / turnRate;
+            rate.y *= limit / turnRate;
         }
+        rate.z = Math.max(-MAX_ROLL_RATE, Math.min(MAX_ROLL_RATE, rate.z));
     }
 
-    private double getFixedWingTurnRateLimit() {
+    static double getFixedWingTurnRateLimit(double speed) {
         //Bound the speed penalty: even very fast flight adds at most 25% to
         //turn duration, rather than requiring a fixed lateral acceleration.
-        double excessSpeed = Math.max(0, motion.length() - TURN_REFERENCE_SPEED);
+        double excessSpeed = Math.max(0, speed - TURN_REFERENCE_SPEED);
         double speedPenalty = MAX_TURN_SPEED_PENALTY * excessSpeed / (TURN_REFERENCE_SPEED + excessSpeed);
         return Math.toRadians(MAX_TURN_RATE) / (1D + speedPenalty);
     }
 
     /**Bend velocity through a turn for every input mode, preserving the speed produced by forces.**/
-    private void updateFixedWingFlightPath() {
-        double speed = motion.length();
-        if (outOfHealth || speed < 0.000001D || speed * speedFactor * 20D < MIN_FLIGHT_PATH_SPEED) {
+    private void updateFixedWingFlightPath(double speed, double turnLimit) {
+        flightPathForward.set(0, 0, 1).rotate(rotation).rotate(orientation);
+        flightPathDirection.set(motion).scale(1D / speed);
+        double dot = flightPathDirection.dotProduct(flightPathForward, true);
+        double angle = Math.acos(dot);
+        boolean capturing = mouseAimControlVar.currentValue == 2 && controllerCount > 0 && mouseAimController.isFlightPathAligned();
+        double correction = getFlightPathCorrection(angle, turnLimit, capturing);
+        if (capturing && angle <= turnLimit) {
+            motion.set(flightPathForward).scale(speed);
             return;
         }
-        flightPathForward.set(0, 0, 1).rotate(rotation).rotate(orientation);
-        if (mouseAimControlVar.currentValue == 2 && controllerCount > 0 && mouseAimController.isFlightPathAligned()) {
-            //The cursor instructor can finish capture once it has settled on its
-            //target.  Manual flight retains the same turn envelope and free airflow.
-            motion.set(flightPathForward).scale(speed);
-            mouseAimController.rebaseFlightPathTrim(this);
-        } else {
-            flightPathDirection.set(motion).scale(1D / speed);
-            double dot = flightPathDirection.dotProduct(flightPathForward, true);
-            double angle = Math.acos(dot);
-            //Allow normal angle of attack and sideslip; only excessive drift
-            //gets a bounded lateral correction.  Longitudinal forces retain their effect.
-            double correction = Math.min(Math.max(0, angle - Math.toRadians(FREE_FLIGHT_PATH_ANGLE)) * FLIGHT_PATH_RESPONSE, getFixedWingTurnRateLimit());
-            if (correction > 0.000001D) {
-                flightPathTangent.set(flightPathForward).addScaled(flightPathDirection, -dot).normalize();
-                if (flightPathTangent.length() < 0.5D) {
-                    flightPathTangent.set(1, 0, 0).rotate(orientation);
-                    flightPathTangent.addScaled(flightPathDirection, -flightPathTangent.dotProduct(flightPathDirection, false)).normalize();
-                }
-                motion.set(flightPathDirection).scale(Math.cos(correction)).addScaled(flightPathTangent, Math.sin(correction)).scale(speed);
+        if (correction > 0.000001D) {
+            flightPathTangent.set(flightPathForward).addScaled(flightPathDirection, -dot).normalize();
+            if (flightPathTangent.length() < 0.5D) {
+                flightPathTangent.set(1, 0, 0).rotate(orientation);
+                flightPathTangent.addScaled(flightPathDirection, -flightPathTangent.dotProduct(flightPathDirection, false)).normalize();
+            }
+            motion.set(flightPathDirection).scale(Math.cos(correction)).addScaled(flightPathTangent, Math.sin(correction)).scale(speed);
+        }
+    }
+
+    //The nose can reach the cursor while the aircraft still has substantial
+    //sideslip. Keep the same angular limit during capture. Allow normal drift
+    //during maneuvers and manual flight. All angles here are in radians.
+    static double getFlightPathCorrection(double angle, double turnLimit, boolean capturing) {
+        double requested = capturing ? angle : Math.max(0, angle - Math.toRadians(FREE_FLIGHT_PATH_ANGLE)) * FLIGHT_PATH_RESPONSE;
+        return Math.min(requested, turnLimit);
+    }
+
+    /**
+     * Both lift and pitch rotation correct the same angle of attack in one tick.
+     * Limit the wing's share to leave room for rotation on the same tick.
+     * Project out drag and include gravity so balanced flight stays balanced.
+     */
+    static void limitLiftResponse(Point3D force, Point3D up, Point3D direction, double peakWingForce, double momentum) {
+        if (momentum > 0) {
+            double response = LIFT_CURVE_SLOPE * peakWingForce / momentum;
+            if (response > MAX_LIFT_RESPONSE) {
+                double normalForce = force.dotProduct(up, false) - force.dotProduct(direction, false) * direction.dotProduct(up, false);
+                force.addScaled(up, normalForce * (MAX_LIFT_RESPONSE / response - 1D));
             }
         }
+    }
+
+    //Integrate quadratic drag for one tick at a fixed drag coefficient.
+    //Even at high angles of attack, drag alone must never reverse the velocity.
+    static double getDragImpulse(double drag, double momentum) {
+        return momentum > 0 ? drag / (1D + drag / momentum) : 0;
+    }
+
+    /**Airborne elevator incidence from the last force step, in degrees.**/
+    public double getAirborneElevatorOffset() {
+        return airborneElevatorOffset;
+    }
+
+    //Invert the pre-stall branch of getLiftCoeff. Keep the low-speed incidence
+    //for takeoff, but avoid trimming for more than the weight at cruise speed.
+    static double getLevelFlightOffset(double peakWingForce, double weight) {
+        if (peakWingForce <= weight || weight < 0) {
+            return ELEVATOR_LIFT_OFFSET;
+        }
+        return Math.max(ELEVATOR_LIFT_OFFSET, -Math.toDegrees(Math.asin(weight / peakWingForce)) / LIFT_CURVE_SLOPE);
     }
 
     /**Writes the actual local angular velocity in degrees per tick, independent of Euler rotation order.**/
@@ -958,21 +1027,25 @@ public class EntityVehicleF_Physics extends AEntityVehicleE_Powered {
     }
 
     /**
-     * Writes the rate-feedback lead (ticks), input response, and precision gain
-     * for the mouse instructor.  Estimate critical damping from actual torque
-     * authority and aerodynamic damping rather than one gain for every airspeed.
+     * Writes the rate-feedback lead (ticks), input response, precision gain and
+     * fraction of angular velocity retained by the implicit torque step.
      */
-    public void getControlDampingTime(Point3D store, Point3D response, Point3D precisionGain, double proportionalGain, double maxStiffness) {
+    public void getControlDampingTime(Point3D store, Point3D response, Point3D precisionGain, Point3D rateRetention, double proportionalGain, double maxStiffness) {
         double gain = Math.toRadians(proportionalGain);
-        precisionGain.set(Math.min(1D, maxStiffness / Math.max(0.000001D, controlAcceleration.x * MAX_ELEVATOR_ANGLE * gain)),
-                Math.min(1D, maxStiffness / Math.max(0.000001D, controlAcceleration.y * MAX_RUDDER_ANGLE * gain)),
-                Math.min(1D, maxStiffness / Math.max(0.000001D, controlAcceleration.z * MAX_AILERON_ANGLE * gain)));
+        rateRetention.set(1D / (1D + rotationalDamping.x + controlAcceleration.x),
+                1D / (1D + rotationalDamping.y + controlAcceleration.y),
+                1D / (1D + rotationalDamping.z));
+        response.set(controlAcceleration.x * MAX_ELEVATOR_ANGLE * gain * rateRetention.x,
+                controlAcceleration.y * MAX_RUDDER_ANGLE * gain * rateRetention.y,
+                controlAcceleration.z * MAX_AILERON_ANGLE * gain * rateRetention.z);
+        //Use the response after the implicit torque step. Raw acceleration
+        //grows with speed squared even when the actual response is bounded.
+        precisionGain.set(Math.min(1D, maxStiffness / Math.max(0.000001D, response.x)),
+                Math.min(1D, maxStiffness / Math.max(0.000001D, response.y)),
+                Math.min(1D, maxStiffness / Math.max(0.000001D, response.z)));
         store.set(precisionGain.x * getControlDampingTime(controlAcceleration.x, rotationalDamping.x, controlAcceleration.x, MAX_ELEVATOR_ANGLE * gain * precisionGain.x),
                 precisionGain.y * getControlDampingTime(controlAcceleration.y, rotationalDamping.y, controlAcceleration.y, MAX_RUDDER_ANGLE * gain * precisionGain.y),
                 precisionGain.z * getControlDampingTime(controlAcceleration.z, rotationalDamping.z, 0, MAX_AILERON_ANGLE * gain * precisionGain.z));
-        response.set(controlAcceleration.x * MAX_ELEVATOR_ANGLE * gain / (1D + rotationalDamping.x + controlAcceleration.x),
-                controlAcceleration.y * MAX_RUDDER_ANGLE * gain / (1D + rotationalDamping.y + controlAcceleration.y),
-                controlAcceleration.z * MAX_AILERON_ANGLE * gain / (1D + rotationalDamping.z));
     }
 
     private static double getControlDampingTime(double authority, double damping, double restoring, double gain) {
