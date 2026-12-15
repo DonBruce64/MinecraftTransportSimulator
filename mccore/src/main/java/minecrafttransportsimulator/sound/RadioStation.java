@@ -271,6 +271,8 @@ public class RadioStation {
                         //Check to make sure stream isn't an invalid type.
                         switch (contentType) {
                             case ("audio/mpeg"):
+                            case ("audio/aac"):
+                            case ("audio/aacp"):
                             case ("application/ogg"):
                                 break;
                             case ("audio/x-wav"): {
@@ -361,6 +363,10 @@ public class RadioStation {
                             case ("application/ogg"):
                                 decoder = new OGGDecoder(contentConnection.getInputStream());
                                 break;
+                            case ("audio/aac"):
+                            case ("audio/aacp"):
+                                decoder = new AACDecoder(contentConnection.getInputStream());
+                                break;
                         }
                     } else {
                         decoder = new MP3Decoder(Files.newInputStream(contentFile.toPath()), station.equalizer);
@@ -385,7 +391,7 @@ public class RadioStation {
                     }
                     return;
                 } catch (Exception e) {
-                    //e.printStackTrace();
+                    e.printStackTrace();
                 }
             } while (++tryCount < 5);
             station.displayText = "ERROR: Was able to connect to URL but not open stream.  Try again later?";
