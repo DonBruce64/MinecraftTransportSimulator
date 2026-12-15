@@ -239,6 +239,14 @@ public final class LegacyCompatSystem {
             }
             if (provider.rendering != null && provider.rendering.animatedObjects != null) {
                 provider.rendering.animatedObjects.forEach(animatedObject -> {
+                    if (animatedObject.outline != null) {
+                        if (animatedObject.outline.outlineColor == null) {
+                            animatedObject.outline.outlineColor = ColorRGB.WHITE;
+                        }
+                        if (animatedObject.outline.opacity == null) {
+                            animatedObject.outline.opacity = 1.0;
+                        }
+                    }
                     if (animatedObject.animations != null) {
                         animatedObject.animations.forEach(animation -> {
                             String newVariable = variableChanges.get(animation.variable);
