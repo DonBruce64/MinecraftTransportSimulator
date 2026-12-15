@@ -148,6 +148,11 @@ public class InterfaceInput implements IInterfaceInput {
     }
 
     @Override
+    public String getDismountKeyName() {
+        return Minecraft.getInstance().options.keyShift.getTranslatedKeyMessage().getString();
+    }
+
+    @Override
     public int getKeyCodeForName(String name) {
         //Convert input to new control system prior to checking.
         //We only need to convert defaults.
