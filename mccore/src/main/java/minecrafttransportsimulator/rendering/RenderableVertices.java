@@ -321,7 +321,7 @@ public class RenderableVertices {
     }
 
     /** Shares the expanded mesh among renderables using the same model object and outline scale. */
-    RenderableVertices getOutline(float scale) {
+    public RenderableVertices getOutline(float scale) {
         if (outlines == null) {
             outlines = new HashMap<>();
         }
@@ -435,11 +435,11 @@ public class RenderableVertices {
     }
 
     private static final class OutlineVertex {
-        final Point3D position;
-        final Point3D expansion = new Point3D();
-        final int index;
+        private final Point3D position;
+        private final Point3D expansion = new Point3D();
+        private final int index;
 
-        OutlineVertex(float x, float y, float z, int index) {
+        private OutlineVertex(float x, float y, float z, int index) {
             //OBJ may encode the same coordinate as either 0 or -0.
             this.position = new Point3D(x + 0.0F, y + 0.0F, z + 0.0F);
             this.index = index;
@@ -459,12 +459,12 @@ public class RenderableVertices {
     }
 
     private static final class OutlineEdge {
-        final OutlineVertex start;
-        final OutlineVertex end;
-        final Point3D normal;
-        boolean shared;
+        private final OutlineVertex start;
+        private final OutlineVertex end;
+        private final Point3D normal;
+        private boolean shared;
 
-        OutlineEdge(OutlineVertex start, OutlineVertex end, Point3D normal) {
+        private OutlineEdge(OutlineVertex start, OutlineVertex end, Point3D normal) {
             this.start = start;
             this.end = end;
             this.normal = normal;

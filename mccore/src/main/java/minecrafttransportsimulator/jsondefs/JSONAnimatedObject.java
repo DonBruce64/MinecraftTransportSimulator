@@ -28,10 +28,10 @@ public class JSONAnimatedObject {
         public float outlineScale;
 
         @JSONDescription("Hexadecimal outline color.  Defaults to white (ffffff).")
-        public ColorRGB outlineColor = ColorRGB.WHITE;
+        public ColorRGB outlineColor;
 
         @JSONDescription("Maximum opacity of the outline, from 0 (hidden) to 1 (fully opaque).  Defaults to 1.")
-        public double opacity = 1.0;
+        public Double opacity;
 
         @JSONDescription("Fade-in time in ticks.  Defaults to 0 for an instant transition.")
         public int fadeInTime;

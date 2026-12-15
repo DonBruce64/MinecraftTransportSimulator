@@ -1,14 +1,13 @@
 package minecrafttransportsimulator.rendering;
 
 import minecrafttransportsimulator.baseclasses.AnimationSwitchbox;
-import minecrafttransportsimulator.baseclasses.ColorRGB;
 import minecrafttransportsimulator.baseclasses.TransformationMatrix;
 import minecrafttransportsimulator.entities.components.AEntityD_Definable;
 import minecrafttransportsimulator.jsondefs.JSONAnimatedObject.JSONOutline;
 import minecrafttransportsimulator.rendering.RenderableData.LightingMode;
 
 /** The activation and fade state of an outline on one model object. */
-final class ModelOutline {
+public final class ModelOutline {
     private final JSONOutline definition;
     private final AnimationSwitchbox activation;
     private final float maxOpacity;
@@ -17,14 +16,14 @@ final class ModelOutline {
     private double lastSampleTime = Double.NaN;
     private boolean wasActive;
 
-    ModelOutline(AEntityD_Definable<?> entity, JSONOutline definition) {
+    public ModelOutline(AEntityD_Definable<?> entity, JSONOutline definition) {
         this.definition = definition;
         this.maxOpacity = (float) Math.min(definition.opacity, 1.0);
         this.activation = definition.activeAnimations == null || definition.activeAnimations.isEmpty()
                 ? null : new AnimationSwitchbox(entity, definition.activeAnimations, null);
     }
 
-    boolean prepare(AEntityD_Definable<?> entity, RenderableVertices source, float partialTicks, float objectAlpha) {
+    public boolean prepare(AEntityD_Definable<?> entity, RenderableVertices source, float partialTicks, float objectAlpha) {
         boolean active = activation == null || activation.runSwitchbox(partialTicks, Double.isNaN(lastSampleTime));
         float opacity = updateAlpha(active, entity.ticksExisted + (double) partialTicks) * maxOpacity * objectAlpha;
         if (opacity <= 0) {
@@ -38,7 +37,7 @@ final class ModelOutline {
             //The light texture is solid white.  Use the blended pass even at full opacity so solid
             //geometry has already populated the depth buffer when the outline is drawn.
             renderable = new RenderableData(vertices, "mts:textures/rendering/light.png");
-            renderable.setColor(definition.outlineColor != null ? definition.outlineColor : ColorRGB.WHITE);
+            renderable.setColor(definition.outlineColor);
             renderable.setLightMode(LightingMode.IGNORE_ALL_LIGHTING);
             renderable.setTransucentOverride();
         }
@@ -67,12 +66,12 @@ final class ModelOutline {
         return (float) alpha;
     }
 
-    void render(TransformationMatrix transform) {
+    public void render(TransformationMatrix transform) {
         renderable.transform.set(transform);
         renderable.render();
     }
 
-    void destroy() {
+    public void destroy() {
         if (renderable != null) {
             renderable.destroy();
         }
