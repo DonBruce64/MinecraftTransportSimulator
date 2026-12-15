@@ -762,7 +762,7 @@ public class GUIConfig extends AGUIBase {
                         };
                         addComponent(button);
                         configButtons.put(button, (JSONConfigEntry<Boolean>) configEntry);
-                        addComponent(new GUIComponentLabel(button.constructedX - 75, button.constructedY + rowHeight / 2 - 3, ColorRGB.BLACK, field.getName()).setComponent(button));
+                        addComponent(new GUIComponentLabel(button.constructedX - 75, button.constructedY + rowHeight / 2 - 3, ColorRGB.BLACK, "customInventoryTabs".equals(fieldName) ? "CustomInvTabs" : fieldName).setComponent(button));
                         ++index;
                     }
                 } catch (Exception e) {

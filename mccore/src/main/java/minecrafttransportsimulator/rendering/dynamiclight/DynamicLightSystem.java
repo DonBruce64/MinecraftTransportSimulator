@@ -556,14 +556,22 @@ public final class DynamicLightSystem {
 
     /** Whether a shader pack is drawing color, outside its shadow map pass. */
     public static boolean isShaderPackColorPass() {
-        if (!isShaderPackActive()) {
-            return false;
+        return isShaderPackActive() && !isShaderShadowPass();
+    }
+
+    /** Returns whether the active shader loader is drawing its shadow map. */
+    public static boolean isShaderShadowPass() {
+        try {
+            if (irisShadowPass != null && (Boolean) irisShadowPass.invoke(irisApi)) {
+                return true;
+            }
+        } catch (ReflectiveOperationException e) {
+            irisShadowPass = null;
         }
         try {
-            boolean irisShadow = irisShadowPass != null && (Boolean) irisShadowPass.invoke(irisApi);
-            boolean optifineShadow = optifineShadowPass != null && optifineShadowPass.getBoolean(null);
-            return !irisShadow && !optifineShadow;
-        } catch (ReflectiveOperationException unreadable) {
+            return optifineShadowPass != null && optifineShadowPass.getBoolean(null);
+        } catch (ReflectiveOperationException e) {
+            optifineShadowPass = null;
             return false;
         }
     }
