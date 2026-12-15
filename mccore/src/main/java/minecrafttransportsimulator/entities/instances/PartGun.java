@@ -355,7 +355,7 @@ public class PartGun extends APart {
         if (currentBullet != null && !currentBullet.isValid) {
             currentBullet = null;
         }
-        if (isActiveVar.isActive && !isSpare) {
+        if (isActiveVar.isActive && !isSpareVar.isActive) {
             //Check if we have a controller.
             //We aren't making sentry turrets here.... yet.
             currentController = getGunController();
@@ -380,7 +380,7 @@ public class PartGun extends APart {
             if (currentController == null) {
                 //Coaxial guns share aiming control, but only the selected gun may fire.
                 for (PartGun gun : coaxialGuns) {
-                    if (!gun.isActiveVar.isActive || gun.isSpare) {
+                    if (!gun.isActiveVar.isActive || gun.isSpareVar.isActive) {
                         continue;
                     }
                     IWrapperEntity coaxialController = gun.getGunController();
