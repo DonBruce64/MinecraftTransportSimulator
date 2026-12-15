@@ -3,7 +3,6 @@ package minecrafttransportsimulator.entities.instances;
 import java.util.ArrayList;
 import java.util.List;
 
-import minecrafttransportsimulator.baseclasses.AmbientTemperature;
 import minecrafttransportsimulator.baseclasses.BoundingBox;
 import minecrafttransportsimulator.baseclasses.ComputedVariable;
 import minecrafttransportsimulator.baseclasses.Damage;
@@ -53,7 +52,6 @@ public class PartEngine extends APart {
     private double desiredWheelVelocity;
     private double engineAxialVelocity;
     private float wheelFriction;
-    private final AmbientTemperature ambientTemperature = new AmbientTemperature();
     private double coolingFactor;
     private double engineTargetRPM;
     private double engineRotation;
@@ -764,7 +762,7 @@ public class PartEngine extends APart {
     }
 
     private double getEngineAmbientTemperature() {
-        return vehicleOn != null ? ambientTemperature.get(world, position, ticksExisted) * ConfigSystem.settings.general.engineBiomeTempFactor.value : 0;
+        return vehicleOn != null ? getAmbientTemperature() * ConfigSystem.settings.general.engineBiomeTempFactor.value : 0;
     }
 
     @Override
