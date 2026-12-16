@@ -105,6 +105,7 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.TickEvent.Phase;
 import net.minecraftforge.event.level.LevelEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.ModList;
 import net.minecraftforge.items.IItemHandler;
 import net.minecraftforge.registries.ForgeRegistries;
 
@@ -128,6 +129,8 @@ public class WrapperWorld extends AWrapperWorld {
     private final Set<BlockPos> knownAirBlocks = new HashSet<>();
 
 
+    static final boolean HAS_TFG = ModList.get().isLoaded("tfg");
+    final TerraFirmaGregTemperature tfgTemperature;
     protected final Level world;
     private final IWrapperNBT savedData;
 
@@ -151,6 +154,7 @@ public class WrapperWorld extends AWrapperWorld {
     private WrapperWorld(Level world) {
         super();
         this.world = world;
+        this.tfgTemperature = HAS_TFG ? new TerraFirmaGregTemperature() : null;
         if (world.isClientSide) {
             //Send packet to server to request data for this world.
             this.savedData = InterfaceManager.coreInterface.getNewNBTWrapper();
@@ -742,9 +746,30 @@ public class WrapperWorld extends AWrapperWorld {
         return ((BiomeMixin) ((Object) world.getBiome(pos).value())).invoke_getTemperature(pos);
     }
 
+    private boolean usesTFGTemperature() {
+        return tfgTemperature != null && ConfigSystem.settings != null && ConfigSystem.settings.general.performModCompatFunctions.value;
+    }
+
+    @Override
+    public double getAmbientTemperature(AEntityB_Existing entity) {
+        if (world.isClientSide && entity.shouldSync() && usesTFGTemperature()) {
+            double temperature = tfgTemperature.requestTemperature(entity, world.getGameTime());
+            if (Double.isFinite(temperature)) {
+                return temperature;
+            }
+        }
+        return super.getAmbientTemperature(entity);
+    }
+
     @Override
     public double getAmbientTemperature(Point3D position) {
         BlockPos pos = BlockPos.containing(position.x, position.y, position.z);
+        if (usesTFGTemperature()) {
+            double temperature = tfgTemperature.read(world, pos);
+            if (Double.isFinite(temperature)) {
+                return temperature;
+            }
+        }
         return AMBIENT_TEMPERATURE.getTemperature(world, pos, () -> world.getBiome(pos), () -> world.getBiome(pos).value(),
             () -> super.getAmbientTemperature(position));
     }

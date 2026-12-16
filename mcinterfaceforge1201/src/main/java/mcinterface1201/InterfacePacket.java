@@ -34,6 +34,10 @@ class InterfacePacket implements IInterfacePacket {
         //Register the main wrapper packet.
         network.registerMessage(0, WrapperPacket.class, WrapperPacket::toBytes, WrapperPacket::fromBytes, WrapperPacket::handle);
 
+        if (WrapperWorld.HAS_TFG) {
+            TerraFirmaGregTemperatureNetwork.init();
+        }
+
         //Register internal packets, then external.
         byte packetIndex = 0;
         InterfaceManager.packetInterface.registerPacket(packetIndex++, PacketEntityCSHandshakeClient.class);

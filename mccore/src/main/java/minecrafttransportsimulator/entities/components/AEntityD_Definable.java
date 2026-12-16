@@ -1044,9 +1044,9 @@ public abstract class AEntityD_Definable<JSONDefinition extends AJSONMultiModelP
     /**
      * Samples the local ambient temperature on demand, at most once every 20 ticks.
      */
-    protected final double getAmbientTemperature() {
+    public final double getAmbientTemperature() {
         if (ticksExisted >= nextAmbientTemperatureSampleTick) {
-            ambientTemperature = world.getAmbientTemperature(position);
+            ambientTemperature = world.getAmbientTemperature(this);
             nextAmbientTemperatureSampleTick = ticksExisted + 20L;
         }
         return ambientTemperature;

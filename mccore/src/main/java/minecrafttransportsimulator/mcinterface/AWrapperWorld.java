@@ -307,6 +307,11 @@ public abstract class AWrapperWorld extends EntityManager {
         return 25 * getTemperature(position) + 5;
     }
 
+    /** Allows a platform to serve a server-side temperature reading for a tracked entity. */
+    public double getAmbientTemperature(AEntityB_Existing entity) {
+        return getAmbientTemperature(entity.position);
+    }
+
     /**
      * Places the passed-in block at the point specified.
      * Returns true if the block was placed, false if not.
