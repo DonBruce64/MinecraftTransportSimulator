@@ -42,7 +42,7 @@ public class AACDecoder implements IStreamDecoder {
             demultiplexer.readNextFrame();
             decoder = Decoder.create(demultiplexer.getDecoderInfo());
             stereo = demultiplexer.getChannelCount() == 2;
-            sampleRate = demultiplexer.getSampleFrequency() * (stereo?2:1);
+            sampleRate = demultiplexer.getSampleFrequency() * 2;
         } catch (Exception e) {
             e.printStackTrace();
             eof = true;
@@ -61,10 +61,14 @@ public class AACDecoder implements IStreamDecoder {
         buf.setBigEndian(ByteOrder.nativeOrder().equals(ByteOrder.BIG_ENDIAN));
 
         decodedDataBuffer.clear();
+        int samplesRead = 0;
         
         try {
-            decoder.decodeFrame(demultiplexer.readNextFrame(), buf);
-            decodedDataBuffer.put(buf.getData());
+            while(samplesRead < MAX_READ_SIZE) {
+                decoder.decodeFrame(demultiplexer.readNextFrame(), buf);
+                samplesRead += buf.getData().length;
+                decodedDataBuffer.put(buf.getData());
+            }
         } catch (Exception e) {
             e.printStackTrace();
             eof = true;
