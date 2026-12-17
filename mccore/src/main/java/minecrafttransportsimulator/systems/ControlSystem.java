@@ -1412,13 +1412,6 @@ public final class ControlSystem {
         //Arcade mode: enabled via config, uses mouse-based flight controller (War Thunder style).
         //Keyboard overrides still work on top of the mouse autopilot.
         //Excluded for blimps (different control scheme).
-        boolean hasRotorPropeller = false;
-        for (APart part : aircraft.allParts) {
-            if (part instanceof PartPropeller && ((PartPropeller) part).definition.propeller.isRotor) {
-                hasRotorPropeller = true;
-                break;
-            }
-        }
         boolean useMouseFlight = aircraft.isArcadeFlightActive()
                 && !aircraft.definition.motorized.isBlimp
                 && !ControlsJoystick.AIRCRAFT_PITCH.isJoystickActive()
@@ -1428,11 +1421,11 @@ public final class ControlSystem {
         if (useMouseFlight) {
             //Activate mouse flight if not already active.  Refresh it if the
             //installed parts changed the aircraft between rotor and fixed-wing.
-            if (MouseFlightController.isMouseFlightActive && MouseFlightController.isHelicopter != hasRotorPropeller) {
+            if (MouseFlightController.isMouseFlightActive && MouseFlightController.isHelicopter != aircraft.hasRotorPropeller) {
                 MouseFlightController.deactivate();
             }
             if (!MouseFlightController.isMouseFlightActive) {
-                MouseFlightController.activate(aircraft, hasRotorPropeller);
+                MouseFlightController.activate(aircraft, aircraft.hasRotorPropeller);
             }
 
             //Check which axes are being overridden by keyboard.

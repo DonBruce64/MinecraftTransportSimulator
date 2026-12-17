@@ -9,10 +9,12 @@ import minecrafttransportsimulator.baseclasses.Point3D;
 import minecrafttransportsimulator.baseclasses.RotationMatrix;
 import minecrafttransportsimulator.entities.components.AEntityB_Existing;
 import minecrafttransportsimulator.entities.instances.EntityPlayerGun;
+import minecrafttransportsimulator.entities.instances.EntityVehicleF_Physics;
 import minecrafttransportsimulator.entities.instances.PartSeat;
 import minecrafttransportsimulator.jsondefs.JSONCameraObject;
 import minecrafttransportsimulator.jsondefs.JSONPotionEffect;
 import minecrafttransportsimulator.jsondefs.JSONPotionEffect.PotionDefaults;
+import minecrafttransportsimulator.jsondefs.JSONVehicle.VehicleMotorized;
 import minecrafttransportsimulator.mcinterface.AWrapperWorld;
 import minecrafttransportsimulator.mcinterface.IWrapperPlayer;
 import minecrafttransportsimulator.mcinterface.InterfaceManager;
@@ -166,17 +168,8 @@ public class CameraSystem {
                 //First person: use the standard rider eye position without any offset.
                 cameraAdjustedPosition.set(sittingSeat.prevRiderCameraPosition).interpolate(sittingSeat.riderCameraPosition, partialTicks);
             } else {
-                if (sittingSeat.vehicleOn != null && sittingSeat.vehicleOn.definition.motorized != null && sittingSeat.vehicleOn.definition.motorized.cameraOffset != null) {
-                    //Use the configured vehicle-relative camera anchor.
-                    cameraAdjustedPosition.set(sittingSeat.vehicleOn.prevPosition).interpolate(sittingSeat.vehicleOn.position, partialTicks);
-                    sittingSeat.vehicleOn.getInterpolatedOrientation(cameraOffsetOrientation, partialTicks);
-                    cameraAdjustedPosition.add(cameraOffset.set(sittingSeat.vehicleOn.definition.motorized.cameraOffset).rotate(cameraOffsetOrientation));
-                } else {
-                    //Without a configured offset, retain the rider-relative camera anchor.
-                    cameraAdjustedPosition.set(sittingSeat.prevPosition).interpolate(sittingSeat.position, partialTicks);
-                    sittingSeat.getInterpolatedOrientation(cameraOffsetOrientation, partialTicks);
-                    cameraAdjustedPosition.add(cameraOffset.set(0, (sittingSeat.rider.getEyeHeight() + sittingSeat.rider.getSeatOffset()) * sittingSeat.rider.getVerticalScale(), 0).rotate(cameraOffsetOrientation));
-                }
+                boolean detached = freecamThirdPerson || MouseFlightController.isMouseFlightActive;
+                setThirdPersonCameraAnchor(sittingSeat, cameraAdjustedPosition, cameraRotation, detached, partialTicks);
                 cameraCollisionStart.set(cameraAdjustedPosition);
                 int cameraZoomRequired = 4 - InterfaceManager.clientInterface.getCameraDefaultZoom() + sittingSeat.zoomLevel;
                 cameraOffset.set(0, 0, cameraMode == CameraMode.THIRD_PERSON ? -cameraZoomRequired : cameraZoomRequired).rotate(cameraRotation);
@@ -188,6 +181,39 @@ public class CameraSystem {
             //Not doing any camera changes.
             return false;
         }
+    }
+
+    private static void setThirdPersonCameraAnchor(PartSeat seat, Point3D anchor, RotationMatrix cameraRotation, boolean detached, float partialTicks) {
+        EntityVehicleF_Physics vehicle = seat.vehicleOn;
+        VehicleMotorized motorized = vehicle != null ? vehicle.definition.motorized : null;
+        boolean stabilizeRoll = detached && motorized != null && motorized.isAircraft && !motorized.isBlimp && !vehicle.hasRotorPropeller;
+        if (motorized != null && motorized.cameraOffset != null) {
+            cameraOffset.set(motorized.cameraOffset);
+        } else {
+            double eyeHeight = (seat.rider.getEyeHeight() + seat.rider.getSeatOffset()) * seat.rider.getVerticalScale();
+            if (!stabilizeRoll) {
+                anchor.set(seat.prevPosition).interpolate(seat.position, partialTicks);
+                seat.getInterpolatedOrientation(cameraOffsetOrientation, partialTicks);
+                anchor.add(cameraOffset.set(0, eyeHeight, 0).rotate(cameraOffsetOrientation));
+                return;
+            }
+
+            //Interpolate the eye in aircraft space so a rolling, off-centre seat keeps a constant offset between ticks.
+            cameraOffset.set(0, eyeHeight, 0).rotate(seat.prevOrientation).add(seat.prevPosition).subtract(vehicle.prevPosition).reOrigin(vehicle.prevOrientation);
+            anchor.set(0, eyeHeight, 0).rotate(seat.orientation).add(seat.position).subtract(vehicle.position).reOrigin(vehicle.orientation);
+            cameraOffset.interpolate(anchor, partialTicks);
+        }
+
+        anchor.set(vehicle.prevPosition).interpolate(vehicle.position, partialTicks);
+        vehicle.getInterpolatedOrientation(cameraOffsetOrientation, partialTicks);
+        if (stabilizeRoll) {
+            //Keep lateral and vertical framing in camera space. Only the longitudinal offset follows the fuselage.
+            double longitudinalOffset = cameraOffset.z;
+            cameraOffset.z = 0;
+            anchor.add(cameraOffset.rotate(cameraRotation));
+            cameraOffset.set(0, 0, longitudinalOffset);
+        }
+        anchor.add(cameraOffset.rotate(cameraOffsetOrientation));
     }
 
     /**Applies the active camera's final rotation after rider input and entity movement have been updated.**/
