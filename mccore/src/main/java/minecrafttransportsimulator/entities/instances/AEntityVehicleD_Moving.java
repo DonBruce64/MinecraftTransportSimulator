@@ -52,6 +52,10 @@ abstract class AEntityVehicleD_Moving extends AEntityVehicleC_Colliding {
 	public final ComputedVariable parkingBrakeVar;
     public final ComputedVariable lockedVar;
     public static final double MAX_BRAKE = 1D;
+    private static final double LOW_SPEED_GRIP_THRESHOLD = 0.01D;
+    private static final double STEP_CLEARANCE = 1.0E-5D;
+    private static final Point3D ZERO_OFFSET = new Point3D();
+    private static final double STOPPED_POSITION_TOLERANCE = 0.25D; // Blocks
     public UUID keyUUID;
 
     //Internal states.
@@ -92,22 +96,19 @@ abstract class AEntityVehicleD_Moving extends AEntityVehicleC_Colliding {
     private final Point3D serverDeltaM;
     private final Point3D serverDeltaR;
     private double serverDeltaP;
-    private final Point3D serverDeltaMApplied = new Point3D();
-    private final Point3D serverDeltaRApplied = new Point3D();
-    private double serverDeltaPApplied;
 
     private final Point3D clientDeltaM;
     private final Point3D clientDeltaR;
     private double clientDeltaP;
     private final Point3D clientDeltaMApplied = new Point3D();
     private final Point3D clientDeltaRApplied = new Point3D();
-    private double clientDeltaPApplied;
 
     private final Point3D roadMotion = new Point3D();
     private final Point3D roadRotation = new Point3D();
     private final Point3D vehicleCollisionMotion = new Point3D();
     private final RotationMatrix vehicleCollisionRotation = new RotationMatrix();
     private final Point3D groundMotion = new Point3D();
+    private final BoundingBox climbSweepBox = new BoundingBox(new Point3D(), 0, 0, 0);
     private final Point3D motionApplied = new Point3D();
     private final RotationMatrix rotationApplied = new RotationMatrix();
     private double pathingApplied;
@@ -413,6 +414,7 @@ abstract class AEntityVehicleD_Moving extends AEntityVehicleC_Colliding {
         //Stop all ground devices from turning on a mounted connection.
         towedVehicle.groundDeviceCollective.groundedGroundDevices.clear();
         if (connection.hitchConnection.mounted) {
+            towedVehicle.lastCollidedEntity = null;
             for (APart part : towedVehicle.allParts) {
                 if (part instanceof PartGroundDevice) {
                     PartGroundDevice ground = (PartGroundDevice) part;
@@ -427,10 +429,37 @@ abstract class AEntityVehicleD_Moving extends AEntityVehicleC_Colliding {
     @Override
     public void disconnectTrailer(int connectionIndex) {
         TowingConnection connection = towingConnections.get(connectionIndex);
-        if (connection.towedVehicle.definition.motorized.isTrailer) {
-            connection.towedVehicle.parkingBrakeVar.setTo(1, false);
+        AEntityVehicleD_Moving towedVehicle = connection.towedVehicle;
+        if (connection.hitchConnection.mounted) {
+            towedVehicle.resetMovementDeltas();
+        }
+        if (towedVehicle.definition.motorized.isTrailer) {
+            towedVehicle.parkingBrakeVar.setTo(1, false);
         }
         super.disconnectTrailer(connectionIndex);
+    }
+
+    private void resetMovementDeltas() {
+        //Start independent movement from the pose at which the mounted vehicle was released.
+        serverDeltaM.set(0, 0, 0);
+        serverDeltaR.set(0, 0, 0);
+        serverDeltaP = 0;
+        clientDeltaM.set(0, 0, 0);
+        clientDeltaR.set(0, 0, 0);
+        clientDeltaP = 0;
+        prevTotalPathDelta = totalPathDelta;
+    }
+
+    /**
+     * Applies the server's pose and motion before the client removes the mounted connection.
+     */
+    public void applyMountedDisconnectState(Point3D position, Point3D angles, Point3D motion) {
+        this.position.set(position);
+        prevPosition.set(position);
+        orientation.setToAngles(angles);
+        prevOrientation.set(orientation);
+        this.motion.set(motion);
+        prevMotion.set(motion);
     }
 
     /**
@@ -481,23 +510,38 @@ abstract class AEntityVehicleD_Moving extends AEntityVehicleC_Colliding {
         double brakingFactor = towedByConnection == null ? getBrakingForce() * brakingFactorVar.currentValue : 0;
         if (brakingFactor > 0) {
             double brakingForce = 20F * brakingFactor / currentMass;
-            if (brakingForce > velocity) {
+            double horizontalSpeed = Math.hypot(motion.x, motion.z);
+            if (brakingForce >= horizontalSpeed) {
                 motion.x = 0;
                 motion.z = 0;
                 rotation.angles.y = 0;
             } else {
-                motion.x -= brakingForce * motion.x / velocity;
-                motion.z -= brakingForce * motion.z / velocity;
+                double brakingScale = 1D - brakingForce / horizontalSpeed;
+                motion.x *= brakingScale;
+                motion.z *= brakingScale;
             }
+        }
+
+        normalizedGroundHeadingVector.set(headingVector.x, 0D, headingVector.z).normalize();
+        normalizedGroundVelocityVector.set(motion.x, 0D, motion.z);
+        groundVelocity = normalizedGroundVelocityVector.length();
+        float skiddingFactor = getSkiddingForce();
+        //At a crawl, keep only the rolling motion so residual sideways speed cannot persist.
+        if (groundVelocity > 0 && groundVelocity <= LOW_SPEED_GRIP_THRESHOLD && skiddingFactor > 0
+                && towedByConnection == null && groundDeviceCollective.hasGroundedWheelsOrTreads()) {
+            double rollingSpeed = motion.dotProduct(normalizedGroundHeadingVector, false);
+            if (Math.abs(rollingSpeed) < 1.0E-8D) {
+                rollingSpeed = 0;
+            }
+            motion.x = rollingSpeed * normalizedGroundHeadingVector.x;
+            motion.z = rollingSpeed * normalizedGroundHeadingVector.z;
+            normalizedGroundVelocityVector.set(motion.x, 0D, motion.z);
+            groundVelocity = normalizedGroundVelocityVector.length();
         }
 
         //Add rotation based on our turning factor, and then re-set ground states.
         //For turning, we keep turning momentum if the wheels are turned.
-        normalizedGroundVelocityVector.set(motion.x, 0D, motion.z);
-        groundVelocity = normalizedGroundVelocityVector.length();
         normalizedGroundVelocityVector.normalize();
-        normalizedGroundHeadingVector.set(headingVector.x, 0D, headingVector.z);
-        normalizedGroundHeadingVector.normalize();
         double turningForce = getTurningForce();
         double dotProduct = normalizedGroundVelocityVector.dotProduct(normalizedGroundHeadingVector, true);
         //TODO having velocity in the formula here has the potential to lead to hang-ups. Use packets perhaps?
@@ -513,9 +557,7 @@ abstract class AEntityVehicleD_Moving extends AEntityVehicleC_Colliding {
         if (turningForce != 0) {
             rotation.angles.y += goingInReverse ? -turningForce : turningForce;
         }
-        //Check how much grip the wheels have.
-        float skiddingFactor = getSkiddingForce();
-        if (skiddingFactor != 0 && groundVelocity > 0.01) {
+        if (skiddingFactor > 0 && groundVelocity > LOW_SPEED_GRIP_THRESHOLD) {
             //Have enough grip, get angle delta between heading and motion.
             Point3D crossProduct = normalizedGroundVelocityVector.crossProduct(normalizedGroundHeadingVector);
             double vectorDelta = Math.toDegrees(Math.atan2(crossProduct.y, dotProduct));
@@ -675,6 +717,7 @@ abstract class AEntityVehicleD_Moving extends AEntityVehicleC_Colliding {
      */
     private void moveVehicle() {
         if (towedByConnection == null || !towedByConnection.hitchConnection.mounted) {
+            boolean canClimbStep = towedByConnection == null && motion.y <= 0 && groundDeviceCollective.hasGroundedWheelsOrTreads();
             //First, update the vehicle ground device boxes.
             world.beginProfiling("GDBInit", true);
             collidedEntities.clear();
@@ -847,12 +890,11 @@ abstract class AEntityVehicleD_Moving extends AEntityVehicleC_Colliding {
                 //have been moved into the ground by the application of our motion and rotation.  We do this before collision
                 //boxes, as we don't want gravity to cause us to move into something when we really shouldn't move down because
                 //all the GDBs prevent this.  In either case, apply +y motion to get all the GDBs out of the ground.
-                //This may not be possible, however, if the boxes are too deep into the ground.  We don't want vehicles to
-                //instantly climb mountains.  Because of this, we add only 1/8 block, or enough motionY to prevent collision,
-                //whichever is the lower of the two.  If we apply boost, update our collision boxes before the next step.
-                //Note that this logic is not applied on trailers, as they use special checks with only rotations for movement.
+                //Limit ordinary ground alignment to the configured climb speed.  At higher speeds, test for a clear
+                //step before resolving the block collision.  Update the contacts whenever we apply a boost.
                 world.beginProfiling("GroundBoostCheck", false);
-                groundMotion.y = groundDeviceCollective.getMaxCollisionDepth() / speedFactor;
+                double groundCollisionDepth = groundDeviceCollective.getMaxCollisionDepth();
+                groundMotion.y = groundCollisionDepth / speedFactor;
                 if (groundMotion.y > 0) {
                     world.beginProfiling("GroundBoostApply", false);
                     //Make sure boost doesn't exceed the config value.
@@ -863,13 +905,13 @@ abstract class AEntityVehicleD_Moving extends AEntityVehicleC_Colliding {
                     //Having negative motion.y is okay if we don't boost above, as this just means we are falling to the ground via gravity.
                     //In this case, we use our boost, but set it to 0 as we want to just attenuate the negative motion, not remove it.
                     if (motion.y <= 0 && motion.y + groundMotion.y > 0) {
-                        groundMotion.y += motion.y;
+                        groundMotion.y = (groundMotion.y + motion.y) * speedFactor;
                         motion.y = 0;
                     } else {
                         motion.y += groundMotion.y;
                         groundMotion.y = 0;
                     }
-                    groundDeviceCollective.updateCollisions(false);
+                    groundDeviceCollective.updateCollisions(false, groundMotion.y);
                 }
 
                 //After checking the ground devices to ensure we aren't shoving ourselves into the ground, we try to move the vehicle.
@@ -881,7 +923,10 @@ abstract class AEntityVehicleD_Moving extends AEntityVehicleC_Colliding {
                 if (crashDebounce > 0) {
                     --crashDebounce;
                 }
-                if (isCollisionBoxCollided()) {
+                boolean bodyCollision = isCollisionBoxCollided();
+                boolean climbedStep = canClimbStep && (bodyCollision || groundCollisionDepth > climbSpeedVar.currentValue)
+                        && tryClimbStep(bodyCollision);
+                if (bodyCollision && !climbedStep) {
                     world.beginProfiling("CollisionHandling", false);
                     if (towedByConnection != null) {
                         Point3D initalMotion = motion.copy();
@@ -894,9 +939,10 @@ abstract class AEntityVehicleD_Moving extends AEntityVehicleC_Colliding {
                         world.endProfiling();
                         return;
                     }
-                    groundDeviceCollective.updateCollisions(false);
+                    groundDeviceCollective.updateCollisions(false, groundMotion.y);
                 }
-                if (!groundDeviceCollective.isBlockedVertically() && (fallingDown || towedByConnection != null)) {
+                //Keep the collision-checked pose for this tick when we took a step up.
+                if (!climbedStep && !groundDeviceCollective.isBlockedVertically() && (fallingDown || towedByConnection != null)) {
                     world.beginProfiling("GroundHandlingPitch", false);
                     groundDeviceCollective.performPitchCorrection(groundMotion);
                     //Don't do roll correction if we don't have roll.
@@ -990,17 +1036,28 @@ abstract class AEntityVehicleD_Moving extends AEntityVehicleC_Colliding {
 
             //Now adjust our movement to sync with the server.
             if (world.isClient()) {
-                //Get the delta difference, and square it.  Then divide it by 25.
-                //This gives us a good "rubberbanding correction" formula for deltas.
-                //We add this correction motion to the existing motion applied.
-                //We need to keep the sign after squaring, however, as that tells us what direction to apply the deltas in.
+                //Ease the difference between client and server movement, preserving the sign of the correction.
                 clientDeltaM.add(motionApplied);
                 clientDeltaMApplied.set(serverDeltaM).subtract(clientDeltaM);
                 if (!clientDeltaMApplied.isZero()) {
-                    clientDeltaMApplied.x *= Math.abs(clientDeltaMApplied.x);
-                    clientDeltaMApplied.y *= Math.abs(clientDeltaMApplied.y);
-                    clientDeltaMApplied.z *= Math.abs(clientDeltaMApplied.z);
-                    clientDeltaMApplied.scale(1D / 25D).clamp(5);
+                    double horizontalError = Math.hypot(clientDeltaMApplied.x, clientDeltaMApplied.z);
+                    double horizontalSpeed = Math.hypot(motion.x, motion.z);
+                    if (horizontalError > 0 && towedByConnection == null && !lockedOnRoad && lastCollidedEntity == null
+                            && (brakeVar.isActive || parkingBrakeVar.isActive || horizontalSpeed <= LOW_SPEED_GRIP_THRESHOLD)
+                            && groundDeviceCollective.hasGroundedWheelsOrTreads()) {
+                        //Absorb small errors during travel and carry any remainder into the next movement.
+                        double movingCorrection = Math.min(horizontalSpeed * speedFactor, horizontalError) / 4D;
+                        double excessError = Math.max(0, horizontalError - STOPPED_POSITION_TOLERANCE);
+                        double excessCorrection = Math.min(excessError, horizontalError * horizontalError / 25D);
+                        double correctionScale = Math.max(movingCorrection, excessCorrection) / horizontalError;
+                        clientDeltaMApplied.x *= correctionScale;
+                        clientDeltaMApplied.z *= correctionScale;
+                    } else {
+                        clientDeltaMApplied.x *= Math.abs(clientDeltaMApplied.x) / 25D;
+                        clientDeltaMApplied.z *= Math.abs(clientDeltaMApplied.z) / 25D;
+                    }
+                    clientDeltaMApplied.y *= Math.abs(clientDeltaMApplied.y) / 25D;
+                    clientDeltaMApplied.clamp(5);
                     clientDeltaM.add(clientDeltaMApplied);
                     position.add(clientDeltaMApplied);
                 }
@@ -1026,7 +1083,7 @@ abstract class AEntityVehicleD_Moving extends AEntityVehicleC_Colliding {
                 }
 
                 clientDeltaP += pathingApplied;
-                clientDeltaPApplied = serverDeltaP - clientDeltaP;
+                double clientDeltaPApplied = serverDeltaP - clientDeltaP;
                 if (clientDeltaPApplied != 0) {
                     clientDeltaPApplied *= Math.abs(clientDeltaPApplied);
                     clientDeltaPApplied *= 1D / 25D;
@@ -1042,37 +1099,122 @@ abstract class AEntityVehicleD_Moving extends AEntityVehicleC_Colliding {
                 addToServerDeltas(null, null, 0);
             }
         } else {
-            //Mounted vehicles don't do most motions, only a sub-set of them.
+            //Mounted vehicles follow the hitch without recording independent movement deltas.
             world.beginProfiling("ApplyMotions", true);
             motionApplied.set(motion).scale(speedFactor);
             position.add(motionApplied);
 
             //Rotation for mounted connections aligns using orientation, not angle-deltas.
             orientation.set(rotation).convertToAngles();
-
-            //For syncing, just add our deltas.  We don't actually do syncing operations here.
-            AEntityVehicleD_Moving towingVehicle = towedByConnection.towingVehicle;
-            if (world.isClient()) {
-                clientDeltaM.add(towingVehicle.clientDeltaMApplied);
-                clientDeltaR.add(towingVehicle.clientDeltaRApplied);
-                clientDeltaP += towingVehicle.clientDeltaPApplied;
-            } else {
-                serverDeltaM.add(towingVehicle.serverDeltaMApplied);
-                serverDeltaR.add(towingVehicle.serverDeltaRApplied);
-                serverDeltaP += towingVehicle.serverDeltaPApplied;
-            }
         }
         world.endProfiling();
+    }
+
+    private boolean tryClimbStep(boolean bodyCollision) {
+        double climbSpeed = climbSpeedVar.currentValue;
+        Point3D travel = new Point3D(motion.x * speedFactor, 0, motion.z * speedFactor);
+        double distance = travel.length();
+        if (climbSpeed <= 0 || distance <= climbSpeed || ConfigSystem.settings.general.noclipVehicles.value) {
+            return false;
+        }
+
+        if (tryClimbStep(travel, bodyCollision ? Math.min(distance, 1D) : 0)) {
+            return true;
+        }
+
+        //If this tick reaches a second obstacle, allow a shorter move onto the first reachable step.
+        Point3D shorterTravel = new Point3D();
+        int attempts = (int) Math.ceil(Math.min(distance, 4D) * 2);
+        for (int step = attempts - 1; step > 0; --step) {
+            if (tryClimbStep(shorterTravel.set(travel).scale((double) step / attempts), 0)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean tryClimbStep(Point3D travel, double lookAhead) {
+        double stepHeight = groundDeviceCollective.getClimbStepHeight(travel);
+        if (!Double.isFinite(stepHeight)) {
+            return false;
+        }
+        if (applyClimbStep(travel, stepHeight)) {
+            return true;
+        }
+
+        //A bumper may reach the next step while the wheels are still climbing the previous one.
+        if (lookAhead > 0) {
+            double nextStepHeight = groundDeviceCollective.getClimbStepHeight(travel.copy().scale(1 + lookAhead / travel.length()));
+            return nextStepHeight > stepHeight + STEP_CLEARANCE && applyClimbStep(travel, nextStepHeight);
+        }
+        return false;
+    }
+
+    private boolean applyClimbStep(Point3D travel, double stepHeight) {
+        double currentRise = Math.max(0, motion.y * speedFactor + groundMotion.y);
+        if (!Double.isFinite(stepHeight) || stepHeight <= currentRise + STEP_CLEARANCE) {
+            return false;
+        }
+
+        stepHeight += STEP_CLEARANCE;
+        List<BoundingBox> groundBoxes = groundDeviceCollective.getGroundBounds();
+        for (BoundingBox box : groundBoxes) {
+            if (!box.collidesWithLiquids && box.heightRadius > 0) {
+                Point3D center = box.localCenter.copy().rotate(orientation).add(position);
+                if (isClimbPathBlocked(box, center, travel, stepHeight, true)) {
+                    return false;
+                }
+            }
+        }
+        for (BoundingBox box : allBlockCollisionBoxes) {
+            if (!box.collidesWithLiquids && !groundBoxes.contains(box) && isClimbPathBlocked(box, box.globalCenter, travel, stepHeight, false)) {
+                return false;
+            }
+        }
+
+        motion.set(travel.x / speedFactor, 0, travel.z / speedFactor);
+        groundMotion.y = stepHeight;
+        groundDeviceCollective.updateCollisions(false, stepHeight);
+        return true;
+    }
+
+    private boolean isClimbPathBlocked(BoundingBox box, Point3D center, Point3D travel, double stepHeight, boolean groundDevice) {
+        double startLift = STEP_CLEARANCE;
+        if (groundDevice) {
+            //A wheel may already touch the riser. Start the upward clearance check just above that surface.
+            BoundingBox probe = new BoundingBox(center.copy(), box.widthRadius, box.heightRadius, box.depthRadius);
+            world.updateBoundingBoxCollisions(probe, new Point3D(0, -1, 0), false);
+            startLift -= probe.currentCollisionDepth.y;
+            if (startLift > stepHeight) {
+                return true;
+            }
+        }
+
+        Point3D raisedCenter = center.copy().add(0, stepHeight, 0);
+        Point3D endCenter = center.copy().subtract(position).reOrigin(orientation).rotate(rotation).rotate(orientation)
+                .add(position).add(travel).add(0, stepHeight, 0);
+        //Check headroom over the starting pose, then sweep the raised box to its destination.
+        return isClimbSweepBlocked(box, center.copy().add(0, startLift, 0), raisedCenter)
+                || isClimbSweepBlocked(box, raisedCenter, endCenter);
+    }
+
+    private boolean isClimbSweepBlocked(BoundingBox box, Point3D start, Point3D end) {
+        climbSweepBox.globalCenter.set(start).add(end).scale(0.5D);
+        climbSweepBox.widthRadius = box.widthRadius + Math.abs(end.x - start.x) / 2D;
+        climbSweepBox.heightRadius = box.heightRadius + Math.abs(end.y - start.y) / 2D;
+        climbSweepBox.depthRadius = box.depthRadius + Math.abs(end.z - start.z) / 2D;
+        return world.checkForCollisions(climbSweepBox, ZERO_OFFSET, true, false);
     }
 
     /**
      * Checks if we have a collided collision box.  If so, true is returned.
      */
     private boolean isCollisionBoxCollided() {
-        if (!ConfigSystem.settings.general.noclipVehicles.value && motion.length() > 0.001) {
+        if (!ConfigSystem.settings.general.noclipVehicles.value && (motion.length() > 0.001 || Math.abs(groundMotion.y) > 0.001)) {
             boolean clearedCache = false;
             for (BoundingBox box : allBlockCollisionBoxes) {
-                tempBoxPosition.set(box.globalCenter).subtract(position).rotate(rotation).subtract(box.globalCenter).add(position).addScaled(motion, speedFactor);
+                tempBoxPosition.set(box.globalCenter).subtract(position).reOrigin(orientation).rotate(rotation).rotate(orientation)
+                        .add(position).subtract(box.globalCenter).addScaled(motion, speedFactor).add(groundMotion);
                 if (!box.collidesWithLiquids && world.checkForCollisions(box, tempBoxPosition, !clearedCache, !world.isClient() && ConfigSystem.settings.damage.vehicleBlockBreaking.value)) {
                     return true;
                 }
@@ -1094,7 +1236,7 @@ abstract class AEntityVehicleD_Moving extends AEntityVehicleC_Colliding {
      */
     private boolean correctCollidingMovement() {
         double hardnessHitThisTick = 0;
-        Point3D collisionMotion = motion.copy().scale(speedFactor);
+        Point3D collisionMotion = motion.copy().scale(speedFactor).add(groundMotion);
         for (BoundingBox box : allBlockCollisionBoxes) {
             //If we collided, so check to see if we can break some blocks or if we need to explode.
             //Don't bother with this logic if it's impossible for us to break anything.
@@ -1171,8 +1313,13 @@ abstract class AEntityVehicleD_Moving extends AEntityVehicleC_Colliding {
 
                 //If we didn't break all our blocks, we need to inhibit our movement to prevent us from going inside them.
                 if (inhibitMovement) {
+                    if (groundMotion.y > 0 && box.currentCollisionDepth.y > 0) {
+                        double blockedLift = Math.min(groundMotion.y, box.currentCollisionDepth.y);
+                        groundMotion.y -= blockedLift;
+                        box.currentCollisionDepth.y -= blockedLift;
+                    }
                     motion.subtract(box.currentCollisionDepth.scale(1 / speedFactor));
-                    collisionMotion.set(motion.copy().scale(speedFactor));
+                    collisionMotion.set(motion).scale(speedFactor).add(groundMotion);
                 }
             }
         }
@@ -1180,7 +1327,8 @@ abstract class AEntityVehicleD_Moving extends AEntityVehicleC_Colliding {
         //Check the rotation.
         if (!rotation.angles.isZero()) {
             for (BoundingBox box : allBlockCollisionBoxes) {
-                tempBoxPosition.set(box.globalCenter).subtract(position).rotate(rotation).add(position).addScaled(motion, speedFactor);
+                tempBoxPosition.set(box.globalCenter).subtract(position).reOrigin(orientation).rotate(rotation).rotate(orientation)
+                        .add(position).addScaled(motion, speedFactor).add(groundMotion);
                 if (box.updateCollisions(world, tempBoxPosition.subtract(box.globalCenter), false)) {
                     rotation.setToZero();
                     rotation.angles.set(0, 0, 0);
@@ -1203,17 +1351,14 @@ abstract class AEntityVehicleD_Moving extends AEntityVehicleC_Colliding {
             //(like levelling while hovering) and rubber-band back towards the old angle.
             boolean rotated = !orientation.angles.equals(prevOrientation.angles);
             if (!motionApplied.isZero() || rotated) {
-                serverDeltaMApplied.set(motionApplied);
                 serverDeltaM.add(motionApplied);
                 if (rotated) {
                     rotationApplied.angles.set(orientation.angles).subtract(prevOrientation.angles).clamp180();
-                    serverDeltaRApplied.set(rotationApplied.angles);
                     serverDeltaR.add(rotationApplied.angles);
                 } else {
                     //Don't send a stale rotation the client would add but we didn't.
                     rotationApplied.angles.set(0, 0, 0);
                 }
-                serverDeltaPApplied += pathingApplied;
                 serverDeltaP += pathingApplied;
                 InterfaceManager.packetInterface.sendToAllClients(new PacketVehicleServerMovement((EntityVehicleF_Physics) this, motionApplied, rotationApplied.angles, pathingApplied));
             }
