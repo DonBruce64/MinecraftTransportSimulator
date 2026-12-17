@@ -112,6 +112,8 @@ public abstract class AEntityD_Definable<JSONDefinition extends AJSONMultiModelP
     private final Map<JSONParticle, Long> lastTickParticleSpawned = new HashMap<>();
     private final Map<JSONParticle, Point3D> lastPositionParticleSpawned = new HashMap<>();
     private final Map<JSONVariableModifier, VariableModifierSwitchbox> variableModiferSwitchboxes = new LinkedHashMap<>();
+    private double ambientTemperature;
+    private long nextAmbientTemperatureSampleTick;
     private long lastTickParticlesSpawned;
     private float lastPartialTickParticlesSpawned;
     private static final Point3D particleSpawningPosition = new Point3D();
@@ -1040,6 +1042,17 @@ public abstract class AEntityD_Definable<JSONDefinition extends AJSONMultiModelP
     }
 
     /**
+     * Samples the local ambient temperature on demand, at most once every 20 ticks.
+     */
+    public final double getAmbientTemperature() {
+        if (ticksExisted >= nextAmbientTemperatureSampleTick) {
+            ambientTemperature = world.getAmbientTemperature(this);
+            nextAmbientTemperatureSampleTick = ticksExisted + 20L;
+        }
+        return ambientTemperature;
+    }
+
+    /**
      * Returns a new computed variable for the passed-in variable.  The default implementation is to just 
      * get the variable assuming it's a basic variable.  As such, super should always be called after any
      * overriding functions, since super will always return a value.  The only exception is if 
@@ -1066,8 +1079,12 @@ public abstract class AEntityD_Definable<JSONDefinition extends AJSONMultiModelP
                 return new ComputedVariable(this, variable, partialTicks -> Math.random(), true);
             case ("random_flip"):
                 return new ComputedVariable(this, variable, partialTicks -> Math.random() < 0.5 ? 0 : 1, true);
+            case ("temp_ambient"):
+                return new ComputedVariable(this, variable, partialTicks -> getAmbientTemperature(), false);
             case ("rain_strength"):
                 return new ComputedVariable(this, variable, partialTicks -> (int) world.getRainStrength(position), false);
+            case ("snow_strength"):
+                return new ComputedVariable(this, variable, partialTicks -> world.isSnowingAt(position) ? 1 : 0, false);
             case ("rain_sin"): {
                 return new ComputedVariable(this, variable, partialTicks -> {
                     int rainStrength = (int) world.getRainStrength(position);

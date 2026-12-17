@@ -104,6 +104,8 @@ dependencies {
     runtimeOnly fg.deobf("mezz.jei:${project.jei_run_version}")
     //Compile against the Jade API but do not include it at runtime
     compileOnly fg.deobf("curse.maven:jade-324717:${project.jade_file_id}")
+    //TFG exposes its environmental APIs in its mod jar. Only the 1.20.1 adapter uses them.
+    compileOnly "maven.modrinth:terrafirmagreg-core:0.9.37"
     //Compile against Embeddium for the optional dynamic light mixin; it is never shipped or required.
     compileOnly "maven.modrinth:embeddium:${project.embeddium_version}"
 }
