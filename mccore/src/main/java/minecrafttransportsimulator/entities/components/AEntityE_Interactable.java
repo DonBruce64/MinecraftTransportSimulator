@@ -215,8 +215,20 @@ public abstract class AEntityE_Interactable<JSONDefinition extends AJSONInteract
     public void update() {
         super.update();
         world.beginProfiling("EntityE_Level", true);
-        outOfHealth = damageVar.currentValue == definition.general.health && definition.general.health != 0;
+        updateHealthState();
         world.endProfiling();
+    }
+
+    private void updateHealthState() {
+        boolean wasOutOfHealth = outOfHealth;
+        outOfHealth = damageVar.currentValue == definition.general.health && definition.general.health != 0;
+        if (!wasOutOfHealth && outOfHealth && isValid && !world.isClient()) {
+            onHealthDepleted();
+        }
+    }
+
+    /** Called once on the server when damage reaches the health limit, including direct variable changes. */
+    protected void onHealthDepleted() {
     }
 
     @Override
@@ -414,7 +426,7 @@ public abstract class AEntityE_Interactable<JSONDefinition extends AJSONInteract
                     InterfaceManager.packetInterface.sendToAllClients(new PacketEntityVariableIncrement(damageVar, damage.amount, 0, definition.general.health));
                 }
                 damageVar.setTo(currentDamage, false);
-                outOfHealth = currentDamage == definition.general.health && definition.general.health != 0;
+                updateHealthState();
             }
         }
     }

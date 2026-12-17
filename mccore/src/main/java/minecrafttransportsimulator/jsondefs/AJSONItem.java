@@ -1,6 +1,13 @@
 package minecrafttransportsimulator.jsondefs;
 
+import java.io.IOException;
 import java.util.List;
+
+import com.google.gson.TypeAdapter;
+import com.google.gson.annotations.JsonAdapter;
+import com.google.gson.annotations.SerializedName;
+import com.google.gson.stream.JsonReader;
+import com.google.gson.stream.JsonWriter;
 
 import minecrafttransportsimulator.baseclasses.ColorRGB;
 import minecrafttransportsimulator.packloading.JSONParser.JSONDescription;
@@ -41,6 +48,32 @@ public abstract class AJSONItem extends AJSONBase {
 
         @JSONDescription("How much health the entity that this item spawns has.  When the damage reaches the health amount, the entity will execute its 'death' logic.  What exactly this entails depends on what the entity is.  Some entities do not have any logic for death, and items that don't spawn entities don't use this parameter at all.  Leaving this out will make the entity have infinite health.")
         public int health;
+
+        @JSONDescription("If true, a vehicle explodes when it runs out of health or is destroyed outright. The despawn timer only controls wreck removal. Parts explode only when destroyed, never when disabled. Set to false to suppress the explosion or omit to keep the original behavior.")
+        @JsonAdapter(OptionalBooleanAdapter.class)
+        public Boolean canExplode;
+
+        @JSONDescription("Damage to entities at the center of the explosion. Falls off to zero at the blast radius. Requires canExplode and a positive blastRadiusXZ.")
+        public float blastDamage;
+
+        @JSONDescription("Knockback strength for players and mobs at the center of the explosion. Decreases with distance and cover. Works even with zero blastDamage. Defaults to 0.")
+        public float knockback;
+
+        @JSONDescription("Horizontal radius of explosion damage and knockback, in blocks.")
+        public float blastRadiusXZ;
+
+        @JSONDescription("Vertical radius of explosion damage and knockback, in blocks. Defaults to blastRadiusXZ.")
+        public float blastRadiusY;
+
+        @JSONDescription("Block-breaking strength at the center of the explosion. Requires canExplode and vehicleBlockBreaking on the server.")
+        public float blastStrength;
+
+        @JSONDescription("Horizontal block-breaking radius, in blocks. Defaults to twice blastStrength.")
+        public float blastStrengthRadiusXZ;
+
+        @JSONDescription("Vertical block-breaking radius, in blocks. Defaults to the horizontal block-breaking radius.")
+        @SerializedName(value = "blastStrengthY", alternate = "blastStrengthRadiusY")
+        public float blastStrengthY;
 
         @JSONRequired
         @JSONDescription("A set of lists of material lists that are required to create this component.  Normally, items have just one list, but can have multiple for multiple ways to craft the item.  This allows for incorperation of modded items, as well as different Minecraft versions.  The format for each material entry in each list is <GiveString:Metadata:Qty> on 1.12.2, and <GiveString:Qty> on higher versions.  Where GiveString is the name of the item that's found in the /give command, Metadata is the metadata of the item, and Qty is the quantity needed.  Should a component have no materials (and no extraMaterialLists, if it uses definitions) it will not be available for crafting in any benches.  If you wish to use OreDict, simply replace the GiveString with the OreDict name, and omit the Metadata parameter if on 1.12.2.")
@@ -135,5 +168,18 @@ public abstract class AJSONItem extends AJSONBase {
 
         @Deprecated
         public List<String> repairMaterials;
+    }
+
+    /** The standard pack adapter omits false, which would restore legacy explosions on export. */
+    private static final class OptionalBooleanAdapter extends TypeAdapter<Boolean> {
+        @Override
+        public Boolean read(JsonReader reader) throws IOException {
+            return reader.nextBoolean();
+        }
+
+        @Override
+        public void write(JsonWriter writer, Boolean value) throws IOException {
+            writer.value(value);
+        }
     }
 }

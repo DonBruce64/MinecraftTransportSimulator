@@ -1032,8 +1032,11 @@ public class PartEngine extends APart {
     }
 
     protected void explodeEngine() {
-        world.spawnExplosion(position, 0F, false, false);
-        entityOn.removePart(this, false, true);
+        if (isValid && definition.general.canExplode == null) {
+            world.spawnExplosion(position, 0F, false, false);
+        }
+        //Already inside update(), so do not tick this engine again during removal.
+        destroyPart(false);
     }
 
     //--------------------START OF ENGINE GEAR METHODS--------------------

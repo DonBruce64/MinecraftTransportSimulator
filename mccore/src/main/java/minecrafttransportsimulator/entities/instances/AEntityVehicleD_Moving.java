@@ -1160,10 +1160,18 @@ abstract class AEntityVehicleD_Moving extends AEntityVehicleC_Colliding {
                             APart partHit = getPartWithBox(box);
                             if (partHit != null) {
                                 hardnessHitThisTick -= hardnessHitThisBox;
-                                partHit.remove();
-                            } else {
+                                if (partHit.definition.general.canExplode == null) {
+                                    partHit.remove();
+                                } else {
+                                    partHit.destroy(box);
+                                    if (!isValid) {
+                                        return true;
+                                    }
+                                }
+                            } else if (collisionBoxes.contains(box) || !allCollisionBoxes.contains(box)) {
+                                //Only hull and extra ground-device boxes count. A removed part may still have cached boxes.
                                 destroy(box);
-                                return false;
+                                return true;
                             }
                         }
                     }
