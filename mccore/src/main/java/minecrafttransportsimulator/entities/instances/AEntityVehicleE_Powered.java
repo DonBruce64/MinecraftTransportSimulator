@@ -57,6 +57,7 @@ public abstract class AEntityVehicleE_Powered extends AEntityVehicleD_Moving {
     public boolean enginesRunning;
     public boolean isCreative;
     public boolean hasReverseThrust;
+    public boolean hasRotorPropeller;
     public int gearMovementTime;
     public int ticksOutOfHealth;
     public double electricPower;
@@ -278,11 +279,14 @@ public abstract class AEntityVehicleE_Powered extends AEntityVehicleD_Moving {
     public void updatePartList() {
         super.updatePartList();
 
-        //Add engines to the list of engines.
+        //Track installed engines and rotors for the controls and camera.
         engines.clear();
+        hasRotorPropeller = false;
         allParts.forEach(part -> {
             if (part instanceof PartEngine) {
                 engines.add((PartEngine) part);
+            } else if (part instanceof PartPropeller && part.definition.propeller.isRotor) {
+                hasRotorPropeller = true;
             }
         });
 

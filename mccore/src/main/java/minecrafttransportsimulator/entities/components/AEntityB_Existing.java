@@ -270,9 +270,8 @@ public abstract class AEntityB_Existing extends AEntityA_Base {
                 riderRelativeOrientation.set(riderCameraInputOrientation);
             }
 
-            //Detached mouse-flight views consume mouse input without moving the rider.  First-person
-            //uses the same rider-orientation path that existed before arcade mode and mirrors the
-            //same deltas to the aim controller.
+            //Detached views consume mouse input without moving the rider. In first person
+            //the view itself supplies the instructor's aim direction.
             CameraMode riderCameraMode = riderIsClient ? InterfaceManager.clientInterface.getCameraMode() : null;
             boolean freecamThirdPerson = riderIsClient && ConfigSystem.client.renderingSettings.freecam_3P.value && riderCameraMode.thirdPerson;
             boolean mouseFlightFirstPerson = riderIsClient && MouseFlightController.isMouseFlightActive && riderCameraMode == CameraMode.FIRST_PERSON;
@@ -280,6 +279,14 @@ public abstract class AEntityB_Existing extends AEntityA_Base {
                 MouseFlightController.storedYawDelta = rider.getYawDelta();
                 MouseFlightController.storedPitchDelta = rider.getPitchDelta();
                 if (!hasHeadTracking) {
+                    boolean stabilizeAim = !MouseFlightController.isHelicopter && activeCamera == null;
+                    if (stabilizeAim) {
+                        //Keep the previous aim fixed in the world as the seat turns under it.
+                        //Otherwise a fixed head offset keeps moving the target ahead of the nose.
+                        riderTempPoint.set(MouseFlightController.mouseAimForward).reOrigin(orientation).getAngles(true);
+                        riderRelativeOrientation.angles.set(riderTempPoint);
+                        prevRiderRelativeOrientation.angles.y = riderTempPoint.y - riderTempPoint.getClampedYDelta(prevRiderRelativeOrientation.angles.y);
+                    }
                     riderRelativeOrientation.angles.y += MouseFlightController.storedYawDelta;
                     if (riderRelativeOrientation.angles.y > 180) {
                         riderRelativeOrientation.angles.y -= 360;
@@ -292,8 +299,10 @@ public abstract class AEntityB_Existing extends AEntityA_Base {
                             prevRiderRelativeOrientation.angles.y += 360;
                         }
                     }
-                    if (Math.abs(riderRelativeOrientation.angles.x + MouseFlightController.storedPitchDelta) < 85) {
-                        riderRelativeOrientation.angles.x += MouseFlightController.storedPitchDelta;
+                    //Reprojection can put the view beyond the normal pitch limit. Always allow looking back toward center.
+                    double nextPitch = riderRelativeOrientation.angles.x + MouseFlightController.storedPitchDelta;
+                    if (Math.abs(nextPitch) < 85 || (stabilizeAim && Math.abs(nextPitch) < Math.abs(riderRelativeOrientation.angles.x))) {
+                        riderRelativeOrientation.angles.x = nextPitch;
                     }
                 } else {
                     riderRelativeOrientation.angles.set(headTrackingOrientation);
