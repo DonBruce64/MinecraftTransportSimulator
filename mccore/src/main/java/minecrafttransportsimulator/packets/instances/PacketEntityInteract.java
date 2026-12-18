@@ -77,6 +77,13 @@ public class PacketEntityInteract extends APacketEntityInteract<AEntityE_Interac
     }
 
     @Override
+    public void handleFromClient(AWrapperWorld world, IWrapperPlayer sendingPlayer) {
+        if (hasInteractor(sendingPlayer)) {
+            handle(world);
+        }
+    }
+
+    @Override
     public boolean handle(AWrapperWorld world, AEntityE_Interactable<?> entity, IWrapperPlayer player) {
         removeExpiredPartActions(System.currentTimeMillis());
         EntityVehicleF_Physics vehicle = entity instanceof EntityVehicleF_Physics ? (EntityVehicleF_Physics) entity : (entity instanceof APart ? ((APart) entity).vehicleOn : null);

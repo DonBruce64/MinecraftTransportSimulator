@@ -36,6 +36,13 @@ public abstract class AItemBase {
     }
 
     /**
+     * Returns true for items shipped in the built-in MTS pack.
+     */
+    public boolean isFromCorePack() {
+        return false;
+    }
+
+    /**
      * Returns true if this item can break blocks.  Only called in creative for
      * allowing normal block-breaking to occur when this item is held.
      */

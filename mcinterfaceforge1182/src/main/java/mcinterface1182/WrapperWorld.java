@@ -13,6 +13,8 @@ import java.util.UUID;
 import mcinterface1182.mixin.common.BiomeMixin;
 import mcinterface1182.mixin.common.ConcretePowderBlockMixin;
 import mcinterface1182.mixin.common.DimensionDataStorageMixin;
+import com.mojang.authlib.GameProfile;
+
 import minecrafttransportsimulator.baseclasses.BlockHitResult;
 import minecrafttransportsimulator.baseclasses.BoundingBox;
 import minecrafttransportsimulator.baseclasses.ColorRGB;
@@ -49,6 +51,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
@@ -244,6 +248,19 @@ public class WrapperWorld extends AWrapperWorld {
             }
         }
         return null;
+    }
+
+    @Override
+    public String getKnownPlayerName(UUID playerID) {
+        MinecraftServer server = world.getServer();
+        if (server == null) {
+            return "";
+        }
+        ServerPlayer player = server.getPlayerList().getPlayer(playerID);
+        if (player != null) {
+            return player.getGameProfile().getName();
+        }
+        return server.getProfileCache().get(playerID).map(GameProfile::getName).orElse("");
     }
 
     @Override

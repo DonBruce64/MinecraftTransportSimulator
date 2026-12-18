@@ -348,8 +348,9 @@ public class LanguageSystem {
     public static final LanguageEntry INTERACT_KEY_LOCK = new LanguageEntry("interact.key.lock", "Vehicle locked!");
     public static final LanguageEntry INTERACT_KEY_UNLOCK = new LanguageEntry("interact.key.unlock", "Vehicle unlocked!");
     public static final LanguageEntry INTERACT_KEY_BIND = new LanguageEntry("interact.key.bind", "Key bound to vehicle.  Ready for locking/unlocking use.");
-    public static final LanguageEntry INTERACT_KEY_HASKEY = new LanguageEntry("interact.key.haskey", "This vehicle already has a key for it.  Only OPs may make new keys for vehicles that already have them.");
+    public static final LanguageEntry INTERACT_KEY_OWNER_ONLY = new LanguageEntry("interact.key.owner_only", "Only this vehicle's owner can bind another key.");
     public static final LanguageEntry INTERACT_KEY_WRONGKEY = new LanguageEntry("interact.key.wrongkey", "This key does not go to this vehicle!");
+    public static final LanguageEntry INTERACT_LOCKPICK_ADMIN_ONLY = new LanguageEntry("interact.lockpick.admin_only", "Only admins can use the Creative Lockpick.");
 
     public static final LanguageEntry INTERACT_FUELPUMP_NOFUEL = new LanguageEntry("interact.fuelpump.nofuel", "The pump is empty.  Either insert fuel into the pump via buckets, or connect it to a fluid or electrical system from the bottom.");
     public static final LanguageEntry INTERACT_FUELPUMP_FULLITEMS = new LanguageEntry("interact.fuelpump.fullitems", "This pump is set up to require payment for fuel, but it cannot accept more items.  Contact the owner to empty it!");
@@ -450,6 +451,9 @@ public class LanguageSystem {
     public static final LanguageEntry ITEMINFO_SCREWDRIVER = new LanguageEntry("iteminfo.screwdriver", "Like a wrench, but used only to remove specific parts that wrenches cannot.  Does not interact with blocks or other things.");
     public static final LanguageEntry ITEMINFO_PAINTGUN = new LanguageEntry("iteminfo.paintgun", "Use on a vehicle, a part, decor, or sign to change its color.\nNote: Not all things you can click will have multiple colors.");
     public static final LanguageEntry ITEMINFO_KEY = new LanguageEntry("iteminfo.key", "Sneak-use on cars to take ownership, right-click to lock/unlock.");
+    public static final LanguageEntry ITEMNAME_BOUND_KEY = new LanguageEntry("itemname.bound_key", "Bound Key");
+    public static final LanguageEntry ITEMINFO_KEY_OWNER = new LanguageEntry("iteminfo.key.owner", "Owner: %s");
+    public static final LanguageEntry ITEMINFO_KEY_UNKNOWN_OWNER = new LanguageEntry("iteminfo.key.unknown_owner", "Unknown");
     public static final LanguageEntry ITEMINFO_TICKET = new LanguageEntry("iteminfo.ticket", "Right-click on a vehicle to load nearby entities.\nRight-click on a seat to load just that seat.\nSneak-click on a vehicle to unload all entities.\nNote: Will not unload players.");
     public static final LanguageEntry ITEMINFO_FUELHOSE = new LanguageEntry("iteminfo.fuelhose", "Use on a vehicle tank to select.\nUse on second tank or vehicle to link.\nHose will transfer liquids from tank 1 to selected.\nHose will stop when tank 1 is empty, selected is full or if tank 1 and selected are too far away.");
     public static final LanguageEntry ITEMINFO_JUMPERCABLES = new LanguageEntry("iteminfo.jumpercables", "Use on an engine to select.\nUse on second engine to link.\nLinked engines will exchange power.\nEngines will un-link when power is even or if they get too far away.");

@@ -53,6 +53,8 @@ abstract class AEntityVehicleD_Moving extends AEntityVehicleC_Colliding {
     public final ComputedVariable lockedVar;
     public static final double MAX_BRAKE = 1D;
     public UUID keyUUID;
+    private UUID keyOwnerID;
+    private String keyOwnerName = "";
 
     //Internal states.
     public boolean goingInReverse;
@@ -123,6 +125,8 @@ abstract class AEntityVehicleD_Moving extends AEntityVehicleC_Colliding {
         super(world, placingPlayer, item, data);
         if (data != null) {
             this.keyUUID = data.getUUID(ItemItem.KEY_UUID_TAG);
+            this.keyOwnerID = data.getUUID("keyOwnerID");
+            this.keyOwnerName = data.getString("keyOwnerName");
             this.totalPathDelta = data.getDouble("totalPathDelta");
             this.prevTotalPathDelta = totalPathDelta;
             this.serverDeltaM = data.getPoint3d("serverDeltaM");
@@ -1220,6 +1224,26 @@ abstract class AEntityVehicleD_Moving extends AEntityVehicleC_Colliding {
         }
     }
 
+    /** Claims an unkeyed vehicle or returns the existing lock ID to its owner. Call on the server. */
+    public UUID bindKey(IWrapperPlayer player) {
+        if (keyUUID == null) {
+            keyOwnerID = player.getID();
+            keyOwnerName = player.getName();
+            keyUUID = UUID.randomUUID();
+        }
+        return player.getID().equals(keyOwnerID) ? keyUUID : null;
+    }
+
+    public String getKeyOwnerName() {
+        if (keyOwnerID != null && !world.isClient()) {
+            String knownName = world.getKnownPlayerName(keyOwnerID);
+            if (!knownName.isEmpty()) {
+                keyOwnerName = knownName;
+            }
+        }
+        return keyOwnerName;
+    }
+
     /**
      * Locks or unlocks this entity.  Allows for supplemental logic.
      * Call this ONLY on the server.
@@ -1264,6 +1288,10 @@ abstract class AEntityVehicleD_Moving extends AEntityVehicleC_Colliding {
         super.save(data);
         if (keyUUID != null) {
             data.setUUID(ItemItem.KEY_UUID_TAG, keyUUID);
+        }
+        if (keyOwnerID != null) {
+            data.setUUID("keyOwnerID", keyOwnerID);
+            data.setString("keyOwnerName", keyOwnerName);
         }
         data.setPoint3d("serverDeltaM", serverDeltaM);
         data.setPoint3d("serverDeltaR", serverDeltaR);

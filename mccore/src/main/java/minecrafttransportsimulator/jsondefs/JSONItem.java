@@ -129,6 +129,8 @@ public class JSONItem extends AJSONItem {
         @JSONDescription("Creates an item that works as a repair pack.")
         REPAIR_PACK,
         @JSONDescription("Creates an item that works as a Y2K button.")
-        Y2K_BUTTON
+        Y2K_BUTTON,
+        @JSONDescription("Creates a lockpick that lets server operators unlock vehicles.")
+        CREATIVE_LOCKPICK
     }
 }

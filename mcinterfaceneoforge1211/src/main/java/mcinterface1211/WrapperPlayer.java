@@ -17,6 +17,7 @@ import minecrafttransportsimulator.packets.components.APacketBase;
 import minecrafttransportsimulator.systems.LanguageSystem.LanguageEntry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.Mob;
@@ -84,7 +85,13 @@ public class WrapperPlayer extends WrapperEntity implements IWrapperPlayer {
 
     @Override
     public boolean isOP() {
-        return player.getServer() == null || player.getServer().getPlayerList().getOps().get(player.getGameProfile()) != null || player.getServer().isSingleplayer();
+        return player.getServer() == null || player.getServer().isSingleplayer() || isServerOperator();
+    }
+
+    @Override
+    public boolean isServerOperator() {
+        MinecraftServer server = player.getServer();
+        return server != null && (server.getPlayerList().getOps().get(player.getGameProfile()) != null || server.isSingleplayerOwner(player.getGameProfile()));
     }
 
     @Override

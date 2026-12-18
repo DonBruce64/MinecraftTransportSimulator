@@ -10,6 +10,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import com.mojang.authlib.GameProfile;
+
 import minecrafttransportsimulator.baseclasses.BlockHitResult;
 import minecrafttransportsimulator.baseclasses.BoundingBox;
 import minecrafttransportsimulator.baseclasses.ColorRGB;
@@ -68,6 +70,7 @@ import net.minecraft.item.ItemDye;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.CompressedStreamTools;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.EnumHand;
 import net.minecraft.util.NonNullList;
@@ -232,6 +235,20 @@ public class WrapperWorld extends AWrapperWorld {
             }
         }
         return null;
+    }
+
+    @Override
+    public String getKnownPlayerName(UUID playerID) {
+        MinecraftServer server = world.getMinecraftServer();
+        if (server == null) {
+            return "";
+        }
+        EntityPlayerMP player = server.getPlayerList().getPlayerByUUID(playerID);
+        if (player != null) {
+            return player.getGameProfile().getName();
+        }
+        GameProfile profile = server.getPlayerProfileCache().getProfileByUUID(playerID);
+        return profile != null ? profile.getName() : "";
     }
 
     @Override

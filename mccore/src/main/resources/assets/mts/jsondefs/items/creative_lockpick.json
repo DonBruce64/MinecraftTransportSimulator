@@ -1,0 +1,10 @@
+{
+    "general": {
+        "name": "Creative Lockpick",
+        "description": "Use on a locked vehicle to unlock it without a key. Only usable by admins.",
+        "materialLists": []
+    },
+    "item": {
+        "type": "creative_lockpick"
+    }
+}

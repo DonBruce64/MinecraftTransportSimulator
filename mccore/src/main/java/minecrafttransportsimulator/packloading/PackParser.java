@@ -213,6 +213,7 @@ public final class PackParser {
         defaultItems.put("jumpercable", ItemClassification.ITEM);
         defaultItems.put("jumperpack", ItemClassification.ITEM);
         defaultItems.put("key", ItemClassification.ITEM);
+        defaultItems.put("creative_lockpick", ItemClassification.ITEM);
         defaultItems.put("paintgun", ItemClassification.ITEM);
         defaultItems.put("partscanner", ItemClassification.ITEM);
         defaultItems.put("screwdriver", ItemClassification.ITEM);
