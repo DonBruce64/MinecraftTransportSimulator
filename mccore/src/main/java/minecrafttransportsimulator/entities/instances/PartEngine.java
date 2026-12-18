@@ -2,6 +2,7 @@ package minecrafttransportsimulator.entities.instances;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import minecrafttransportsimulator.baseclasses.BoundingBox;
 import minecrafttransportsimulator.baseclasses.ComputedVariable;
@@ -771,7 +772,11 @@ public class PartEngine extends APart {
     }
 
     public boolean isInvalidDimension() {
-        return ConfigSystem.settings.general.engineDimensionWhitelist.value.isEmpty() ? ConfigSystem.settings.general.engineDimensionBlacklist.value.contains(world.getName()) : !ConfigSystem.settings.general.engineDimensionWhitelist.value.contains(world.getName());
+        Set<String> whitelist = ConfigSystem.settings.general.engineDimensionWhitelist.value;
+        if (!whitelist.isEmpty()) {
+            return !world.matchesDimension(whitelist);
+        }
+        return world.matchesDimension(ConfigSystem.settings.general.engineDimensionBlacklist.value);
     }
 
     @Override
