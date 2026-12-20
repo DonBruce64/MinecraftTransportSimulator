@@ -15,12 +15,10 @@ import java.util.TreeMap;
 import minecrafttransportsimulator.baseclasses.AnimationSwitchbox;
 import minecrafttransportsimulator.baseclasses.BoundingBox;
 import minecrafttransportsimulator.baseclasses.BoundingBoxHitResult;
-import minecrafttransportsimulator.baseclasses.ColorRGB;
 import minecrafttransportsimulator.baseclasses.ComputedVariable;
 import minecrafttransportsimulator.baseclasses.Damage;
 import minecrafttransportsimulator.baseclasses.EntityManager;
 import minecrafttransportsimulator.baseclasses.Point3D;
-import minecrafttransportsimulator.baseclasses.TransformationMatrix;
 import minecrafttransportsimulator.entities.instances.APart;
 import minecrafttransportsimulator.entities.instances.EntityBullet;
 import minecrafttransportsimulator.entities.instances.EntityBullet.HitType;
@@ -432,7 +430,8 @@ public abstract class AEntityF_Multipart<JSONDefinition extends AJSONPartProvide
         return null;
     }
 
-    private double getEffectiveArmorThickness(BoundingBoxHitResult hitEntry, Point3D bulletDirection, double armorThickness) {
+    /** Thickness in mm for a normalized incoming direction, capped by the physical box. */
+    public static double getEffectiveArmorThickness(BoundingBoxHitResult hitEntry, Point3D bulletDirection, double armorThickness) {
         if (armorThickness == 0) {
             return 0;
         }
@@ -446,7 +445,8 @@ public abstract class AEntityF_Multipart<JSONDefinition extends AJSONPartProvide
         return Math.min(effectiveThickness, physicalThickness);
     }
 
-    private double getPhysicalArmorThickness(BoundingBoxHitResult hitEntry, Point3D bulletDirection) {
+    /** Physical thickness in mm along a normalized incoming direction. */
+    public static double getPhysicalArmorThickness(BoundingBoxHitResult hitEntry, Point3D bulletDirection) {
         BoundingBox box = hitEntry.box;
         Point3D localDirection = box.isOBB() ? bulletDirection.copy().reOrigin(box.orientation) : bulletDirection.copy();
         double physicalThickness = Double.MAX_VALUE;
@@ -950,14 +950,6 @@ public abstract class AEntityF_Multipart<JSONDefinition extends AJSONPartProvide
             }
         }
         encompassingBox.updateToEntity(this, null);
-    }
-
-    @Override
-    public void renderBoundingBoxes(TransformationMatrix transform) {
-        super.renderBoundingBoxes(transform);
-        if (System.currentTimeMillis() % 1000 > 500) {
-            encompassingBox.renderWireframe(this, transform, null, ColorRGB.WHITE);
-        }
     }
 
     /**

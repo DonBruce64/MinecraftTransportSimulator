@@ -93,6 +93,9 @@ public class InterfaceEventsModelLoader {
                         if (blendingEnabled) {
                             InterfaceRender.renderDynamicLightFrame(partialTicks);
                         } else {
+                            if (InterfaceManager.renderingInterface.shouldRenderBoundingBoxes()) {
+                                InterfaceRender.beginCollisionDebug(cameraEntity, partialTicks);
+                            }
                             InterfaceRender.setCapturingBodies(true);
                         }
 

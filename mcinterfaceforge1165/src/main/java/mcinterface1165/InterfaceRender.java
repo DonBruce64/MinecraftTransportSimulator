@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.OptionalDouble;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 import javax.imageio.ImageIO;
@@ -35,6 +36,7 @@ import minecrafttransportsimulator.mcinterface.IInterfaceRender;
 import minecrafttransportsimulator.mcinterface.InterfaceManager;
 import minecrafttransportsimulator.rendering.GIFParser.GIFImageFrame;
 import minecrafttransportsimulator.rendering.GIFParser.ParsedGIF;
+import minecrafttransportsimulator.rendering.CollisionDebugRenderer;
 import minecrafttransportsimulator.rendering.RenderableData;
 import minecrafttransportsimulator.rendering.dynamiclight.DynamicLightBlockShapes;
 import minecrafttransportsimulator.rendering.dynamiclight.DynamicLightFrustum;
@@ -170,7 +172,7 @@ public class InterfaceRender implements IInterfaceRender {
         stackEntry.pose().multiply(matrix4f);
 
         if (data.vertexObject.isLines) {
-            IVertexBuilder buffer = renderBuffer.getBuffer(RenderType.lines());
+            IVertexBuilder buffer = renderBuffer.getBuffer(CollisionDebugRenderer.isOverlay(data) ? CustomRenderType.COLLISION_LINES : RenderType.lines());
             while (data.vertexObject.vertices.hasRemaining()) {
                 buffer.vertex(stackEntry.pose(), data.vertexObject.vertices.get(), data.vertexObject.vertices.get(), data.vertexObject.vertices.get());
                 buffer.color(data.color.red, data.color.green, data.color.blue, data.alpha);
@@ -233,7 +235,9 @@ public class InterfaceRender implements IInterfaceRender {
                 }
                 renders.add(new RenderData(stackEntry.pose(), buffer));
             } else {
-                renderType = renderTypes.computeIfAbsent(typeID, k -> CustomRenderType.create("mts_entity", DefaultVertexFormats.NEW_ENTITY, 7, 256, true, data.isTranslucent, CustomRenderType.createForObject(data).createCompositeState(false)));
+                renderType = CollisionDebugRenderer.isOverlay(data)
+                        ? renderTypes.computeIfAbsent("mts_collision_fill", k -> CustomRenderType.createCollisionFill(data))
+                        : renderTypes.computeIfAbsent(typeID, k -> CustomRenderType.create("mts_entity", DefaultVertexFormats.NEW_ENTITY, 7, 256, true, data.isTranslucent, CustomRenderType.createForObject(data).createCompositeState(false)));
                 IVertexBuilder buffer = renderBuffer.getBuffer(renderType);
                 
                 //Now populate the state we requested.
@@ -724,6 +728,10 @@ public class InterfaceRender implements IInterfaceRender {
         ConcurrentLinkedQueue<AEntityC_Renderable> allEntities = world.renderableEntities;
         if (allEntities != null) {
             world.beginProfiling("MTSRendering_Setup", true);
+            if (!blendingEnabled && InterfaceManager.renderingInterface.shouldRenderBoundingBoxes()) {
+                toColumnMajor(matrixStack.last().pose(), dynamicLightPose);
+                CollisionDebugRenderer.beginFrame(renderCameraOffset, dynamicLightPose);
+            }
 
             boolean captureBodies = !blendingEnabled && DynamicLightSystem.getMode() == DynamicLightSystem.Mode.DEFERRED && ConfigSystem.client.renderingSettings.DynL_shadows.value;
 
@@ -752,6 +760,21 @@ public class InterfaceRender implements IInterfaceRender {
             DynamicLightShadowAtlas.setCapturing(false);
             capturingBodies = false;
             world.endProfiling();
+
+            // Draw the inspected group after all models. NO_DEPTH_TEST alone leaves the current GL state intact.
+            if (blendingEnabled && CollisionDebugRenderer.hasSelection() && renderBuffer instanceof IRenderTypeBuffer.Impl) {
+                IRenderTypeBuffer.Impl batch = (IRenderTypeBuffer.Impl) renderBuffer;
+                boolean depthEnabled = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
+                RenderSystem.disableDepthTest();
+                try {
+                    CollisionDebugRenderer.renderSelection(renderCameraOffset);
+                    batch.endBatch();
+                } finally {
+                    if (depthEnabled) {
+                        RenderSystem.enableDepthTest();
+                    }
+                }
+            }
         }
     }
 
@@ -812,6 +835,15 @@ public class InterfaceRender implements IInterfaceRender {
     }
 
     private static class CustomRenderType extends RenderType {
+        private static final RenderType COLLISION_LINES = create("mts_collision_lines", DefaultVertexFormats.POSITION_COLOR, GL11.GL_LINES, 256, false, false,
+                RenderType.State.builder().setLineState(new RenderState.LineState(OptionalDouble.empty()))
+                        .setDepthTestState(NO_DEPTH_TEST).setWriteMaskState(COLOR_WRITE).setOutputState(MAIN_TARGET).createCompositeState(false));
+
+        private static RenderType createCollisionFill(RenderableData data) {
+            return create("mts_collision_fill", DefaultVertexFormats.NEW_ENTITY, GL11.GL_QUADS, 256, false, false,
+                    createForObject(data).setDepthTestState(NO_DEPTH_TEST).setWriteMaskState(COLOR_WRITE).createCompositeState(false));
+        }
+
         private CustomRenderType(String name, VertexFormat fmt, int glMode, int size, boolean doCrumbling, boolean depthSorting, Runnable onEnable, Runnable onDisable) {
             super(name, fmt, glMode, size, doCrumbling, depthSorting, onEnable, onDisable);
             throw new IllegalStateException("This class must not be instantiated, this is only here to gain access to the rendering constants.");

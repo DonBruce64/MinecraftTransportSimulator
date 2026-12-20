@@ -145,6 +145,12 @@ public class RenderText {
         return getFontData(fontName).getStringWidth(text);
     }
 
+    /** Width in GUI pixels at scale 1, including the font normalization applied by drawText. */
+    public static float getRenderedStringWidth(String text, String fontName) {
+        FontData font = getFontData(fontName);
+        return font.getStringWidth(text) * font.charScale;
+    }
+
     /**
      * Returns the height of the number of lines of text.  Units are in pixels,
      * though these are standardized for the default font.  Unlike

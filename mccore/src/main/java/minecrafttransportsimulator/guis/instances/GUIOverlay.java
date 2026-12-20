@@ -23,6 +23,7 @@ import minecrafttransportsimulator.entities.instances.PartSeat;
 import minecrafttransportsimulator.guis.components.AGUIBase;
 import minecrafttransportsimulator.guis.components.GUIComponentAimReticle;
 import minecrafttransportsimulator.guis.components.GUIComponentTimedActionProgress;
+import minecrafttransportsimulator.guis.components.GUIComponentCollisionInfo;
 import minecrafttransportsimulator.guis.components.GUIComponentCrosshair;
 import minecrafttransportsimulator.guis.components.GUIComponentLabel;
 import minecrafttransportsimulator.guis.components.GUIComponentPartSlotMarkers;
@@ -80,6 +81,7 @@ public class GUIOverlay extends AGUIBase {
         scannerPreview = new GUIComponentPartSlotScanner();
         addComponent(new GUIComponentPartSlotMarkers(scannerPreview));
         addComponent(scannerPreview);
+        addComponent(new GUIComponentCollisionInfo());
     }
 
     @Override

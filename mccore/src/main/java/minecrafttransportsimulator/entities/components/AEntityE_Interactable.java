@@ -34,6 +34,7 @@ import minecrafttransportsimulator.packets.instances.PacketEntityVariableIncreme
 import minecrafttransportsimulator.packets.instances.PacketEntityVariableSet;
 import minecrafttransportsimulator.packets.instances.PacketPlayerChatMessage;
 import minecrafttransportsimulator.packloading.PackParser;
+import minecrafttransportsimulator.rendering.CollisionDebugRenderer;
 import minecrafttransportsimulator.rendering.RenderInstrument;
 import minecrafttransportsimulator.rendering.RenderInstrument.InstrumentSwitchbox;
 import minecrafttransportsimulator.rendering.RenderableData;
@@ -425,7 +426,7 @@ public abstract class AEntityE_Interactable<JSONDefinition extends AJSONInteract
 
     @Override
     public void renderBoundingBoxes(TransformationMatrix transform) {
-        collisionBoxes.forEach(box -> box.renderWireframe(this, transform, null, null));
+        CollisionDebugRenderer.renderOutlines(this, transform);
     }
 
     @Override

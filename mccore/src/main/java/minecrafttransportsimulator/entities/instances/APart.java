@@ -9,7 +9,6 @@ import minecrafttransportsimulator.baseclasses.ComputedVariable;
 import minecrafttransportsimulator.baseclasses.Damage;
 import minecrafttransportsimulator.baseclasses.Point3D;
 import minecrafttransportsimulator.baseclasses.RotationMatrix;
-import minecrafttransportsimulator.baseclasses.TransformationMatrix;
 import minecrafttransportsimulator.entities.components.AEntityF_Multipart;
 import minecrafttransportsimulator.items.components.AItemPart;
 import minecrafttransportsimulator.jsondefs.JSONAnimationDefinition;
@@ -710,12 +709,5 @@ public abstract class APart extends AEntityF_Multipart<JSONPart> {
     @Override
     public boolean disableRendering() {
         return super.disableRendering() || isFake() || isInvisible;
-    }
-
-    @Override
-    public void renderBoundingBoxes(TransformationMatrix transform) {
-        if (canBeClicked()) {
-            super.renderBoundingBoxes(transform);
-        }
     }
 }

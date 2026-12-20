@@ -606,5 +606,18 @@ public class LanguageSystem {
 
     public static final LanguageEntry SYSTEM_SOUNDSLOT = new LanguageEntry("sytstem.soundslot", "IMMERSIVE VEHICLES ERROR: Tried to play a sound, but was told no sound slots were available. Some mod is taking up all the slots. If you have Immersive Railroading, set override sound channels to false in that mod's config. If running GregTech, set maxNumSounds to a lower value in that mod's config. If you have Receiver Gun Mod, un-install it (there is no config for this incopatibility).  If you have fixRTM, set expandPlayableSoundSlotCount to false.  Dynamic Surrondings and Optifine also may cause issues. Apply fixes, or complain to those mod's authors.");
     public static final LanguageEntry SYSTEM_SOUNDSYSTEM = new LanguageEntry("sytstem.soundsystem", "IMMERSIVE VEHICLES ERROR: Tried to play a sound but couldn't due to an audio system fault.  Do you have bad audio drivers?");
+    public static final LanguageEntry DEBUG_COLLISION_ARMOR = new LanguageEntry("debug.collision.armor", "Plate armor");
+    public static final LanguageEntry DEBUG_COLLISION_VOLUME = new LanguageEntry("debug.collision.volume", "Volumetric armor");
+    public static final LanguageEntry DEBUG_COLLISION_GROUP = new LanguageEntry("debug.collision.group", "Group %d, box %d");
+    public static final LanguageEntry DEBUG_COLLISION_TYPES = new LanguageEntry("debug.collision.types", "Types");
+    public static final LanguageEntry DEBUG_COLLISION_SIZE = new LanguageEntry("debug.collision.size", "Dimensions");
+    public static final LanguageEntry DEBUG_COLLISION_METRES = new LanguageEntry("debug.collision.metres", "%.2f × %.2f × %.2f m");
+    public static final LanguageEntry DEBUG_COLLISION_THICKNESS = new LanguageEntry("debug.collision.thickness", "Nominal thickness");
+    public static final LanguageEntry DEBUG_COLLISION_SLOPE = new LanguageEntry("debug.collision.slope", "Slope from vertical");
+    public static final LanguageEntry DEBUG_COLLISION_IMPACT = new LanguageEntry("debug.collision.impact", "Impact angle");
+    public static final LanguageEntry DEBUG_COLLISION_EFFECTIVE = new LanguageEntry("debug.collision.effective", "Effective thickness");
+    public static final LanguageEntry DEBUG_COLLISION_HEAT = new LanguageEntry("debug.collision.heat", "Effective vs HEAT");
+    public static final LanguageEntry DEBUG_COLLISION_MM = new LanguageEntry("debug.collision.mm", "%.1f mm");
+
     public static final LanguageEntry SYSTEM_DEBUG = new LanguageEntry("sytstem.debug", "%s");
 }

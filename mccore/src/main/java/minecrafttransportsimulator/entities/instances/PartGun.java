@@ -1698,8 +1698,8 @@ public class PartGun extends APart {
 
     @Override
     public void renderBoundingBoxes(TransformationMatrix transform) {
+        super.renderBoundingBoxes(transform);
         if (entityOn.isVariableListTrue(placementDefinition.interactableVariables)) {
-            super.renderBoundingBoxes(transform);
             //Draw the gun muzzle bounding boxes.
             for (JSONMuzzle muzzle : definition.gun.muzzleGroups.get(currentMuzzleGroupIndex).muzzles) {
                 setBulletSpawn(bulletPositionRender, bulletVelocityRender, bulletOrientationRender, muzzle, false);

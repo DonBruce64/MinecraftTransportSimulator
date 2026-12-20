@@ -490,6 +490,18 @@
     "input.turnsignal_l": "Левый поворотник",
     "sytstem.soundslot": "ОШИБКА IMMERSIVE VEHICLES: Нет звуковых слотов для воспроизведения! Другой мод занял слоты. Если есть Immersive Railroading, выключи 'override sound channels' в его настройках. Для GregTech уменьши 'maxNumSounds'. Если установлен Receiver Gun Mod, удали его (нет конфига для этой несовместимости). Dynamic Surroundings и Optifine тоже могут мешать. Примени исправления или жалуйся авторам тех модов.",
     "sytstem.soundsystem": "ОШИБКА IMMERSIVE VEHICLES: Не удалось воспроизвести звук из-за сбоя аудиосистемы. Проблема с аудиодрайверами?",
+    "debug.collision.armor": "Листовая броня",
+    "debug.collision.volume": "Объёмная броня",
+    "debug.collision.group": "Группа %d, бокс %d",
+    "debug.collision.types": "Типы",
+    "debug.collision.size": "Габариты",
+    "debug.collision.metres": "%.2f × %.2f × %.2f м",
+    "debug.collision.thickness": "Номинальная толщина",
+    "debug.collision.slope": "Наклон от вертикали",
+    "debug.collision.impact": "Угол встречи",
+    "debug.collision.effective": "Приведённая толщина",
+    "debug.collision.heat": "Против кумулятивных",
+    "debug.collision.mm": "%.1f мм",
     "sytstem.debug": "%s"
   }
 }

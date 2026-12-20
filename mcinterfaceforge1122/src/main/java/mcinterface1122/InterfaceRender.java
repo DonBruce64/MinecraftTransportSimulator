@@ -29,6 +29,7 @@ import minecrafttransportsimulator.mcinterface.IInterfaceRender;
 import minecrafttransportsimulator.mcinterface.InterfaceManager;
 import minecrafttransportsimulator.rendering.GIFParser.GIFImageFrame;
 import minecrafttransportsimulator.rendering.GIFParser.ParsedGIF;
+import minecrafttransportsimulator.rendering.CollisionDebugRenderer;
 import minecrafttransportsimulator.rendering.RenderableData;
 import minecrafttransportsimulator.rendering.RenderableVertices;
 import minecrafttransportsimulator.rendering.dynamiclight.DynamicLightBlockShapes;
@@ -97,6 +98,7 @@ public class InterfaceRender implements IInterfaceRender {
     private static final FloatBuffer modelViewBuffer = BufferUtils.createFloatBuffer(16);
     private static final FloatBuffer projectionBuffer = BufferUtils.createFloatBuffer(16);
     private static final float[] dynamicLightPose = new float[16];
+    private static final Point3D collisionRenderOrigin = new Point3D();
     private static final float[] dynamicLightView = new float[16];
     private static final float[] dynamicLightProjection = new float[16];
     private static final float[] dynamicLightLeft = new float[3];
@@ -260,6 +262,14 @@ public class InterfaceRender implements IInterfaceRender {
         modelViewBuffer.clear();
         GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX, modelViewBuffer);
         modelViewBuffer.get(dynamicLightPose);
+    }
+
+    static void beginCollisionDebug(Entity camera, float partialTicks) {
+        readModelView();
+        collisionRenderOrigin.set(camera.lastTickPosX + (camera.posX - camera.lastTickPosX) * partialTicks,
+                                  camera.lastTickPosY + (camera.posY - camera.lastTickPosY) * partialTicks,
+                                  camera.lastTickPosZ + (camera.posZ - camera.lastTickPosZ) * partialTicks);
+        CollisionDebugRenderer.beginFrame(collisionRenderOrigin, dynamicLightPose);
     }
 
     @Override
@@ -836,8 +846,22 @@ public class InterfaceRender implements IInterfaceRender {
             }
 
             if (lastRenderPassActualPass == 1) {
-                setBlend(false);
-                GlStateManager.depthMask(true);
+                try {
+                    if (CollisionDebugRenderer.hasSelection()) {
+                        boolean depthEnabled = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
+                        GlStateManager.disableDepth();
+                        try {
+                            CollisionDebugRenderer.renderSelection(collisionRenderOrigin);
+                        } finally {
+                            if (depthEnabled) {
+                                GlStateManager.enableDepth();
+                            }
+                        }
+                    }
+                } finally {
+                    setBlend(false);
+                    GlStateManager.depthMask(true);
+                }
             }
         }
 
