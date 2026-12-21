@@ -46,10 +46,7 @@ public class PacketPartGrappleHook extends APacketEntity<PartGrapple> {
 
     @Override
     public boolean handle(AWrapperWorld world, PartGrapple grapple) {
-        //The server owns the hook, so it never takes this from a client.
-        if (world.isClient()) {
-            grapple.setHookedMultipart(hookedID, offset);
-        }
+        grapple.setHookedMultipart(hookedID, offset);
         return false;
     }
 }
