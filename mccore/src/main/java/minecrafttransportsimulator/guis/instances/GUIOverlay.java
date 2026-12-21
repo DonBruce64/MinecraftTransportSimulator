@@ -383,6 +383,7 @@ public class GUIOverlay extends AGUIBase {
     /**
      * Points the grapple crosshair at where the first ready grapple the player controls would hook.
      * Only shown while the line is in, as that's when firing goes where they're looking.
+     * Grapples with disableCrosshair set are skipped.
      */
     private void updateGrappleCrosshair(IWrapperPlayer player) {
         AEntityB_Existing entityRiding = player.getEntityRiding();
@@ -394,7 +395,7 @@ public class GUIOverlay extends AGUIBase {
             return;
         }
         for (PartGrapple grapple : vehicle.grapples) {
-            if (grapple.isValid && grapple.isActiveVar.isActive && !grapple.outOfHealth && !grapple.isLineOut() && player.equals(grapple.getController())) {
+            if (grapple.isValid && grapple.isActiveVar.isActive && !grapple.outOfHealth && !grapple.isLineOut() && !grapple.definition.grapple.disableCrosshair && player.equals(grapple.getController())) {
                 grappleCrosshair.applySmoothing = vehicle.definition.motorized.isAircraft;
                 grappleCrosshair.pendingImpactPoint = grapple.getAimPoint();
                 grappleCrosshair.vehicleRef = vehicle;

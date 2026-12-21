@@ -700,6 +700,9 @@ public class JSONPart extends AJSONPartProvider {
     }
 
     public static class JSONPartGrapple {
+        @JSONDescription("If true, hides the aiming crosshair for this grapple.  Defaults to false.")
+        public boolean disableCrosshair;
+
         @ModifiableValue
         @JSONDescription("How far the hook can fly, in blocks.  This is also the longest the line can be let out to.  If the two ends are pulled more than 1.5 times this far apart, the line snaps.  Defaults to 100.")
         public float range;
