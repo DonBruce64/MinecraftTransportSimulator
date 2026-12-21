@@ -122,6 +122,7 @@ public class InterfaceRender implements IInterfaceRender {
     private static IRenderTypeBuffer renderBuffer;
     public static Point3D renderCameraOffset = new Point3D();
     private static boolean renderingGUI;
+    private static boolean shaderPackActive;
     private static float[] matrixConvertArray = new float[16];
 
     @Override
@@ -178,16 +179,18 @@ public class InterfaceRender implements IInterfaceRender {
             //Rewind buffer for next read.
             data.vertexObject.vertices.rewind();
         } else {
-            String typeID = data.texture + "|" + data.isTranslucent + "|" + data.lightingMode + "|" + data.enableBrightBlending + "|" + data.writeDepth + "|" + data.textureClampToTransparent + "|" + data.renderingOrder;
+            boolean useShaderPack = shaderPackActive && !renderingGUI;
+            int packedLight = useShaderPack && data.lightingMode.disableWorldLighting ? LightTexture.pack(15, 15) : data.worldLightValue;
+            String typeID = data.texture + "|" + data.isTranslucent + "|" + data.lightingMode + "|" + data.enableBrightBlending + "|" + data.writeDepth + "|" + data.textureClampToTransparent + "|" + data.renderingOrder + "|" + useShaderPack;
             final RenderType renderType;
             if (data.vertexObject.cacheVertices && !renderingGUI && ConfigSystem.client.renderingSettings.renderingMode.value != 2) {
             	//Get the render type and data buffer for this entity.
-                renderType = renderTypes.computeIfAbsent(typeID, k -> CustomRenderType.create("mts_entity", DefaultVertexFormats.NEW_ENTITY, 7, 2097152, true, data.isTranslucent, CustomRenderType.createForObject(data).createCompositeState(false)));
+                renderType = renderTypes.computeIfAbsent(typeID, k -> CustomRenderType.create("mts_entity", DefaultVertexFormats.NEW_ENTITY, 7, 2097152, true, data.isTranslucent, CustomRenderType.createForObject(data, useShaderPack).createCompositeState(false)));
                 renderTypeOrders.put(renderType, data.renderingOrder);
                 BufferData buffer = buffers.computeIfAbsent(data, k -> new BufferData(renderType, data));
 
                 //Reset buffer if it's not ready.
-                if (changedSinceLastRender) {
+                if (changedSinceLastRender || shaderPackActive != buffer.shaderPackActive) {
                     buffer.builder.clear();
                     buffer.isReady = false;
                 }
@@ -210,7 +213,7 @@ public class InterfaceRender implements IInterfaceRender {
 
                         //Add the vertex format bits.
                         do {
-                            buffer.builder.vertex(posX, posY, posZ, data.color.red, data.color.green, data.color.blue, data.alpha, texU, texV, OverlayTexture.NO_OVERLAY, data.worldLightValue, normalX, normalY, normalZ);
+                            buffer.builder.vertex(posX, posY, posZ, data.color.red, data.color.green, data.color.blue, data.alpha, texU, texV, OverlayTexture.NO_OVERLAY, packedLight, normalX, normalY, normalZ);
                             buffer.vertexCount++;
                         } while (++index == 3);
                         if (index == 4) {
@@ -218,6 +221,7 @@ public class InterfaceRender implements IInterfaceRender {
                         }
                     }
                     buffer.isReady = true;
+                    buffer.shaderPackActive = shaderPackActive;
                     buffer.radius = (float) Math.sqrt(buffer.radius);
                     buffer.builder.end();
                     buffer.buffer.upload(buffer.builder);
@@ -232,7 +236,7 @@ public class InterfaceRender implements IInterfaceRender {
                 }
                 renders.add(new RenderData(stackEntry.pose(), buffer));
             } else {
-                renderType = renderTypes.computeIfAbsent(typeID, k -> CustomRenderType.create("mts_entity", DefaultVertexFormats.NEW_ENTITY, 7, 256, true, data.isTranslucent, CustomRenderType.createForObject(data).createCompositeState(false)));
+                renderType = renderTypes.computeIfAbsent(typeID, k -> CustomRenderType.create("mts_entity", DefaultVertexFormats.NEW_ENTITY, 7, 256, true, data.isTranslucent, CustomRenderType.createForObject(data, useShaderPack).createCompositeState(false)));
                 IVertexBuilder buffer = renderBuffer.getBuffer(renderType);
                 
                 //Now populate the state we requested.
@@ -258,7 +262,7 @@ public class InterfaceRender implements IInterfaceRender {
                         buffer.color(data.color.red, data.color.green, data.color.blue, data.alpha);
                         buffer.uv(texU, texV);
                         buffer.overlayCoords(OverlayTexture.NO_OVERLAY);
-                        buffer.uv2(data.worldLightValue);
+                        buffer.uv2(packedLight);
                         buffer.normal(stackEntry.normal(), normalX, normalY, normalZ);
                         buffer.endVertex();
                     } while (++index == 3);
@@ -310,6 +314,7 @@ public class InterfaceRender implements IInterfaceRender {
      * a light pass never consumed.
      */
     public static void startDynamicLightFrame() {
+        shaderPackActive = DynamicLightSystem.isShaderPackActive();
         DynamicLightShadowAtlas.frameEnd();
     }
 
@@ -816,7 +821,7 @@ public class InterfaceRender implements IInterfaceRender {
             throw new IllegalStateException("This class must not be instantiated, this is only here to gain access to the rendering constants.");
         }
 
-        private static Builder createForObject(RenderableData data) {
+        private static Builder createForObject(RenderableData data, boolean useShaderPack) {
             //Create the state builder.  Changed states are active, default states are commented to save processing but still show the state.
             RenderType.State.Builder stateBuilder = RenderType.State.builder();
 
@@ -833,8 +838,8 @@ public class InterfaceRender implements IInterfaceRender {
             //stateBuilder.setDepthTestState(LEQUAL_DEPTH_TEST);
             //Cull is fine.  Not sure what this does, actually...
             //stateBuilder.setCullState(NO_CULL);
-            //Lightmap is on unless we are bright.
-            stateBuilder.setLightmapState(data.lightingMode.disableWorldLighting ? NO_LIGHTMAP : LIGHTMAP);
+            //Shader packs sample the lightmap even for fullbright geometry.
+            stateBuilder.setLightmapState(data.lightingMode.disableWorldLighting && !useShaderPack ? NO_LIGHTMAP : LIGHTMAP);
             //No overlays ever.
             stateBuilder.setOverlayState(NO_OVERLAY);
             //No fog.
@@ -881,6 +886,7 @@ public class InterfaceRender implements IInterfaceRender {
         final BufferBuilder builder;
         final VertexBuffer buffer;
         boolean isReady;
+        boolean shaderPackActive;
         /** Bounding radius of the vertices around their origin; the squared radius while uploading. */
         float radius;
         /** Vertices in the buffer (a quad's repeated corner included) and the size of one in bytes. */
