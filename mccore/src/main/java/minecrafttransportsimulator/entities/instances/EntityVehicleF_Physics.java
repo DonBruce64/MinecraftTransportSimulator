@@ -125,10 +125,10 @@ public class EntityVehicleF_Physics extends AEntityVehicleE_Powered {
     private final Point3D towingThrustForce = new Point3D();//kg*m/ticks^2
     private final Point3D totalForce = new Point3D();//kg*m/ticks^2
 
-    //Torques.  Moments are visible to grapple lines, which turn us with the same physics.
-    double momentRoll;//kg*m^2
-    double momentPitch;//kg*m^2
-    double momentYaw;//kg*m^2
+    //Torques.
+    public double momentRoll;//kg*m^2
+    public double momentPitch;//kg*m^2
+    public double momentYaw;//kg*m^2
     private double aileronTorque;//kg*m^2/ticks^2
     private double elevatorTorque;//kg*m^2/ticks^2
     private double rudderTorque;//kg*m^2/ticks^2
