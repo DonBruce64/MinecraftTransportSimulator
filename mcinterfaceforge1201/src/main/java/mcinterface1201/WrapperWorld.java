@@ -35,6 +35,7 @@ import minecrafttransportsimulator.entities.instances.PartSeat;
 import minecrafttransportsimulator.items.components.AItemBase;
 import minecrafttransportsimulator.items.components.AItemSubTyped;
 import minecrafttransportsimulator.jsondefs.AJSONMultiModelProvider;
+import minecrafttransportsimulator.mcinterface.AmbientTemperatureCompat;
 import minecrafttransportsimulator.mcinterface.AWrapperWorld;
 import minecrafttransportsimulator.mcinterface.IWrapperEntity;
 import minecrafttransportsimulator.mcinterface.IWrapperItemStack;
@@ -47,6 +48,7 @@ import minecrafttransportsimulator.packloading.PackParser;
 import minecrafttransportsimulator.systems.ConfigSystem;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.Holder;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
@@ -71,6 +73,7 @@ import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BonemealableBlock;
@@ -86,6 +89,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.SlabType;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
@@ -101,6 +105,7 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.TickEvent.Phase;
 import net.minecraftforge.event.level.LevelEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.ModList;
 import net.minecraftforge.items.IItemHandler;
 import net.minecraftforge.registries.ForgeRegistries;
 
@@ -115,6 +120,7 @@ import net.minecraftforge.registries.ForgeRegistries;
  */
 
 public class WrapperWorld extends AWrapperWorld {
+    private static final AmbientTemperatureCompat AMBIENT_TEMPERATURE = new AmbientTemperatureCompat(Level.class, Holder.class, BlockPos.class, Biome.class);
     private static final Map<Level, WrapperWorld> worldWrappers = new HashMap<>();
     private final Map<UUID, BuilderEntityExisting> playerServerGunBuilders = new HashMap<>();
     private final Map<UUID, Integer> ticksSincePlayerJoin = new HashMap<>();
@@ -123,6 +129,8 @@ public class WrapperWorld extends AWrapperWorld {
     private final Set<BlockPos> knownAirBlocks = new HashSet<>();
 
 
+    static final boolean HAS_TFG = ModList.get().isLoaded("tfg");
+    final TerraFirmaGregTemperature tfgTemperature;
     protected final Level world;
     private final IWrapperNBT savedData;
 
@@ -146,6 +154,7 @@ public class WrapperWorld extends AWrapperWorld {
     private WrapperWorld(Level world) {
         super();
         this.world = world;
+        this.tfgTemperature = HAS_TFG ? new TerraFirmaGregTemperature() : null;
         if (world.isClientSide) {
             //Send packet to server to request data for this world.
             this.savedData = InterfaceManager.coreInterface.getNewNBTWrapper();
@@ -717,9 +726,52 @@ public class WrapperWorld extends AWrapperWorld {
     }
 
     @Override
+    public boolean isSnowingAt(Point3D position) {
+        boolean precipitating = world.getRainLevel(1.0F) > 0.0F;
+        if (!precipitating && !AMBIENT_TEMPERATURE.hasCustomSnowfall()) {
+            return false;
+        }
+        // Sample the air above the anchor, so a tile entity's own block does not obstruct it.
+        BlockPos pos = BlockPos.containing(position.x, position.y + 1, position.z);
+        if (!world.hasChunk(pos.getX() >> 4, pos.getZ() >> 4) || world.getHeight(Heightmap.Types.MOTION_BLOCKING, pos.getX(), pos.getZ()) > pos.getY()) {
+            return false;
+        }
+        Boolean snow = AMBIENT_TEMPERATURE.getCustomSnowfall(world, pos);
+        return snow != null ? snow : precipitating && world.getBiome(pos).value().getPrecipitationAt(pos) == Biome.Precipitation.SNOW;
+    }
+
+    @Override
     public float getTemperature(Point3D position) {
         BlockPos pos = BlockPos.containing(position.x, position.y, position.z);
         return ((BiomeMixin) ((Object) world.getBiome(pos).value())).invoke_getTemperature(pos);
+    }
+
+    private boolean usesTFGTemperature() {
+        return tfgTemperature != null && ConfigSystem.settings != null && ConfigSystem.settings.general.performModCompatFunctions.value;
+    }
+
+    @Override
+    public double getAmbientTemperature(AEntityB_Existing entity) {
+        if (world.isClientSide && entity.shouldSync() && usesTFGTemperature()) {
+            double temperature = tfgTemperature.requestTemperature(entity, world.getGameTime());
+            if (Double.isFinite(temperature)) {
+                return temperature;
+            }
+        }
+        return super.getAmbientTemperature(entity);
+    }
+
+    @Override
+    public double getAmbientTemperature(Point3D position) {
+        BlockPos pos = BlockPos.containing(position.x, position.y, position.z);
+        if (usesTFGTemperature()) {
+            double temperature = tfgTemperature.read(world, pos);
+            if (Double.isFinite(temperature)) {
+                return temperature;
+            }
+        }
+        return AMBIENT_TEMPERATURE.getTemperature(world, pos, () -> world.getBiome(pos), () -> world.getBiome(pos).value(),
+            () -> super.getAmbientTemperature(position));
     }
 
     @Override
