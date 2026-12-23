@@ -18,6 +18,7 @@ import minecrafttransportsimulator.entities.components.AEntityD_Definable;
 import minecrafttransportsimulator.entities.components.AEntityE_Interactable;
 import minecrafttransportsimulator.entities.components.AEntityF_Multipart;
 import minecrafttransportsimulator.items.instances.ItemBullet;
+import minecrafttransportsimulator.jsondefs.JSONAnimationDefinition;
 import minecrafttransportsimulator.jsondefs.JSONBullet;
 import minecrafttransportsimulator.jsondefs.JSONBullet.BulletType;
 import minecrafttransportsimulator.jsondefs.JSONCameraShake;
@@ -59,6 +60,7 @@ public class EntityBullet extends AEntityD_Definable<JSONBullet> {
     private final Point3D motionToAddEachTick;
     private final int despawnTime;
     private final BoundingBox proxBounds;
+    private static final String PENETRATION_VARIABLE = "bullet_hit_penetrated";
     private static final HashMap<String, CustomHitFunction> CUSTOM_HIT_FUNCTIONS = new HashMap<>();
 
     //States
@@ -68,6 +70,9 @@ public class EntityBullet extends AEntityD_Definable<JSONBullet> {
     public double targetDistance;
     private double distanceTraveled;
     public double armorPenetrated;
+    private long penetrationTick = -1;
+    private Point3D penetrationPosition;
+    private Axis penetrationSide;
 
     private Point3D targetVector;
     private Point3D normalizedConeVector = new Point3D();
@@ -75,7 +80,7 @@ public class EntityBullet extends AEntityD_Definable<JSONBullet> {
     private PartEngine engineTargeted;
     private IWrapperEntity externalEntityTargeted;
     public HitType lastHit;
-    public Axis sideHit;
+    public Axis sideHit = Axis.NONE;
     private BlockHitResult hitBlock;
     private Point3D relativeGunPos;
     private Point3D prevRelativeGunPos;
@@ -647,11 +652,24 @@ public class EntityBullet extends AEntityD_Definable<JSONBullet> {
     }
 
     public static void performGenericHitLogic(PartGun gun, int bulletNumber, Point3D position, RotationMatrix orientation, Axis hitSide, HitType hitType) {
+        if (gun == null) {
+            return;
+        }
         //Query up return packets first.  This ensures that we get to do this generic logic which spawns particles on clients before
         //any block-breaking packets arrive.
         EntityBullet bullet = gun.world.getBullet(gun.uniqueUUID, bulletNumber);
         if (!gun.world.isClient()) {
             InterfaceManager.packetInterface.sendToAllClients(new PacketEntityBulletHitGeneric(gun, bulletNumber, position, orientation, hitSide, hitType));
+        }
+
+        //Pulse the variable on the next update without ending the bullet's flight.
+        if (hitType == HitType.PENETRATED) {
+            if (bullet != null) {
+                bullet.penetrationTick = bullet.ticksExisted + 1;
+                bullet.penetrationPosition = position.copy();
+                bullet.penetrationSide = hitSide;
+            }
+            return;
         }
 
         //Spawn an explosion if we are an explosive bullet on the server.
@@ -729,6 +747,16 @@ public class EntityBullet extends AEntityD_Definable<JSONBullet> {
     }
 
     @Override
+    protected Point3D getFixedEffectOrigin(List<JSONAnimationDefinition> activeAnimations) {
+        return ticksExisted == penetrationTick && activeAnimations.stream().anyMatch(a -> PENETRATION_VARIABLE.equals(a.variable))
+                ? penetrationPosition : null;
+    }
+
+    Axis getHitSide(Point3D origin) {
+        return origin == penetrationPosition ? penetrationSide : sideHit;
+    }
+
+    @Override
     public ComputedVariable createComputedVariable(String variable, boolean createDefaultIfNotPresent) {
         switch (variable) {
             case ("bullet_hit"):
@@ -743,6 +771,8 @@ public class EntityBullet extends AEntityD_Definable<JSONBullet> {
                 return new ComputedVariable(this, variable, partialTicks -> HitType.VEHICLE == lastHit ? 1 : 0, false);
             case ("bullet_hit_armor"):
                 return new ComputedVariable(this, variable, partialTicks -> HitType.ARMOR == lastHit ? 1 : 0, false);
+            case PENETRATION_VARIABLE:
+                return new ComputedVariable(this, variable, partialTicks -> ticksExisted == penetrationTick ? 1 : 0, false);
             case ("bullet_hit_burst"):
                 return new ComputedVariable(this, variable, partialTicks -> HitType.BURST == lastHit ? 1 : 0, false);
             default:
@@ -765,7 +795,8 @@ public class EntityBullet extends AEntityD_Definable<JSONBullet> {
         ENTITY,
         VEHICLE,
         ARMOR,
-        BURST
+        BURST,
+        PENETRATED
     }
 
     public interface CustomHitFunction {

@@ -331,6 +331,7 @@ public abstract class AEntityF_Multipart<JSONDefinition extends AJSONPartProvide
      */
     public EntityBullet.HitType attackProjectile(Damage damage, EntityBullet bullet, Collection<BoundingBoxHitResult> hitBoxes) {
         //Check all boxes for armor and see if we penetrated them.
+        boolean reportedPenetration = false;
         for (BoundingBoxHitResult hitEntry : hitBoxes) {
             APart hitPart = getPartWithBox(hitEntry.box);
             AEntityF_Multipart<?> hitEntity = hitPart != null ? hitPart : this;
@@ -363,16 +364,20 @@ public abstract class AEntityF_Multipart<JSONDefinition extends AJSONPartProvide
                     bullet.armorPenetrated += armorThickness;
                     bullet.displayDebugMessage("HIT ARMOR OF: " + (int) armorThickness);
 
-                    if (bullet.armorPenetrated > penetrationPotential) {
-                        //Bullet hit too much armor.
+                    boolean stopped = bullet.armorPenetrated > penetrationPotential;
+                    if (stopped || (armorThickness > 0 && !reportedPenetration)) {
+                        HitType hitType = stopped ? HitType.ARMOR : HitType.PENETRATED;
                         if (world.isClient()) {
-                            InterfaceManager.packetInterface.sendToServer(new PacketEntityBulletHitGeneric(bullet.gun, bullet.bulletNumber, hitEntry.position, bullet.orientation, hitEntry.side, HitType.ARMOR));
-                            bullet.waitingOnActionPacket = true;
+                            InterfaceManager.packetInterface.sendToServer(new PacketEntityBulletHitGeneric(bullet.gun, bullet.bulletNumber, hitEntry.position, bullet.orientation, hitEntry.side, hitType));
+                            bullet.waitingOnActionPacket = stopped;
                         } else {
-                            EntityBullet.performGenericHitLogic(bullet.gun, bullet.bulletNumber, hitEntry.position, bullet.orientation, hitEntry.side, HitType.ARMOR);
+                            EntityBullet.performGenericHitLogic(bullet.gun, bullet.bulletNumber, hitEntry.position, bullet.orientation, hitEntry.side, hitType);
                         }
-                        bullet.displayDebugMessage("HIT TOO MUCH ARMOR.  MAX PEN: " + (int) penetrationPotential);
-                        return EntityBullet.HitType.ARMOR;
+                        if (stopped) {
+                            bullet.displayDebugMessage("HIT TOO MUCH ARMOR.  MAX PEN: " + (int) penetrationPotential);
+                            return HitType.ARMOR;
+                        }
+                        reportedPenetration = true;
                     }
                 } else {
                     //Not a bullet, but hit armor, 100% stopping power with no damage.
