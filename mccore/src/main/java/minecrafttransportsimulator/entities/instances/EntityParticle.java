@@ -115,10 +115,10 @@ public class EntityParticle extends AEntityC_Renderable {
             }
             case FACING: {
                 if (entitySpawning instanceof EntityBullet) {
-                    EntityBullet bullet = (EntityBullet) entitySpawning;
-                    if (bullet.sideHit != Axis.NONE) {
+                    Axis sideHit = ((EntityBullet) entitySpawning).getHitSide(spawningPosition);
+                    if (sideHit != Axis.NONE) {
                         helperRotation.setToZero().rotateX(-90);
-                        orientation.set(bullet.sideHit.facingRotation).multiplyTranspose(helperRotation);
+                        orientation.set(sideHit.facingRotation).multiplyTranspose(helperRotation);
                         helperTransform.set(orientation);
                         positionOrientation = orientation;
                     } else {

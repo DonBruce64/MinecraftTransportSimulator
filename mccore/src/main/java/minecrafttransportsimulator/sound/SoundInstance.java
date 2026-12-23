@@ -35,6 +35,7 @@ public class SoundInstance {
     public float volume = 1.0F;
     public float pitch = 1.0F;
     public boolean stopSound = false;
+    public boolean fixedPosition;
 
     public static final int DEFAULT_MAX_DISTANCE = 32;
 
@@ -57,6 +58,9 @@ public class SoundInstance {
     }
 
     public void updatePosition() {
+        if (fixedPosition) {
+            return;
+        }
         if (soundDef != null && soundDef.pos != null) {
             position.set(soundDef.pos).rotate(entity.orientation).add(entity.position);
         } else {
@@ -69,7 +73,7 @@ public class SoundInstance {
      * Call after {@link #updatePosition()} so the direction and source speed include the sound's offset.
      */
     public float getPlaybackPitch(IWrapperPlayer player) {
-        if (soundDef == null || !soundDef.looping || soundDef.blockDoppler || player == null) {
+        if (fixedPosition || soundDef == null || !soundDef.looping || soundDef.blockDoppler || player == null) {
             return pitch;
         }
         AEntityB_Existing riddenEntity = player.getEntityRiding();

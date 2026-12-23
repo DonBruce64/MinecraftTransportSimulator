@@ -627,6 +627,11 @@ public abstract class AEntityD_Definable<JSONDefinition extends AJSONMultiModelP
         return textDef.defaultText;
     }
 
+    /**Returns a fixed point of contact, or null for effects that follow this entity.**/
+    protected Point3D getFixedEffectOrigin(List<JSONAnimationDefinition> activeAnimations) {
+        return null;
+    }
+
     /**
      * Spawns particles for this entity.  This is called after every render frame, so
      * watch your methods to prevent spam.  Note that this method is not called if the
@@ -643,8 +648,9 @@ public abstract class AEntityD_Definable<JSONDefinition extends AJSONMultiModelP
 
             //Make the particle spawn if able.
             if (shouldParticleSpawn) {
+                Point3D fixedOrigin = getFixedEffectOrigin(particleDef.activeAnimations);
                 AnimationSwitchbox spawningSwitchbox = particleSpawningSwitchboxes.get(particleDef);
-                if (particleDef.spawningOrientation == JSONParticle.ParticleSpawningOrientation.TRAIL) {
+                if (fixedOrigin == null && particleDef.spawningOrientation == JSONParticle.ParticleSpawningOrientation.TRAIL) {
                     //First get spawning position as defined by JSON and animations.
                     EntityParticle.setPointToSpawn(position, orientation, particleDef.pos, scale, spawningSwitchbox, particleSpawningPosition);
 
@@ -667,7 +673,7 @@ public abstract class AEntityD_Definable<JSONDefinition extends AJSONMultiModelP
                         }
                         lastParticlePosition.set(particleSpawningPosition);
                     }
-                } else if (particleDef.distance > 0) {
+                } else if (fixedOrigin == null && particleDef.distance > 0) {
                     //First get spawning position as defined by JSON and animations.
                     EntityParticle.setPointToSpawn(position, particleDef.spawningOrientation == JSONParticle.ParticleSpawningOrientation.WORLD ? null : orientation, particleDef.pos, scale, spawningSwitchbox, particleSpawningPosition);
 
@@ -693,9 +699,9 @@ public abstract class AEntityD_Definable<JSONDefinition extends AJSONMultiModelP
                 } else {
                     //If we've never spawned the particle, or have waited a whole tick for constant-spawners, spawn one now.
                     Long particleSpawnTime = lastTickParticleSpawned.get(particleDef);
-                    if (particleSpawnTime == null || (particleDef.spawnEveryTick && ticksExisted > particleSpawnTime)) {
+                    if (particleSpawnTime == null || ((particleDef.spawnEveryTick || fixedOrigin != null) && ticksExisted > particleSpawnTime)) {
                         for (int i = 0; i < particleDef.quantity; ++i) {
-                            world.addEntity(new EntityParticle(this, particleDef, position, null, spawningSwitchbox));
+                            world.addEntity(new EntityParticle(this, particleDef, fixedOrigin != null ? fixedOrigin : position, null, spawningSwitchbox));
                         }
                         lastTickParticleSpawned.put(particleDef, ticksExisted);
                     }
@@ -857,10 +863,11 @@ public abstract class AEntityD_Definable<JSONDefinition extends AJSONMultiModelP
                     //Need to check if we are valid, since we tick when invalid for one tick at death and don't want to re-start any stopped looping sounds.
                     AnimationSwitchbox activeSwitchbox = soundActiveSwitchboxes.get(soundDef);
                     boolean shouldSoundStartPlaying = (!soundDef.looping || isValid) && activeSwitchbox.runSwitchbox(partialTicks, true);
+                    Point3D fixedOrigin = shouldSoundStartPlaying ? getFixedEffectOrigin(soundDef.activeAnimations) : null;
 
                     //If we aren't a looping or repeating sound, check if we were true last check.
                     //If we were, then we shouldn't play, even if all states are true, as we'd start another sound.
-                    if (!soundDef.looping && !soundDef.forceSound) {
+                    if (!soundDef.looping && !soundDef.forceSound && (fixedOrigin == null || partialTicks != 0)) {
                         if (shouldSoundStartPlaying) {
                             if (!soundDefFalseLastCheck.remove(soundDef)) {
                                 shouldSoundStartPlaying = false;
@@ -884,15 +891,16 @@ public abstract class AEntityD_Definable<JSONDefinition extends AJSONMultiModelP
                     //Next, check the distance.
                     double distance = 0;
                     double conicalFactor = 1.0;
+                    Point3D soundPos = fixedOrigin != null ? fixedOrigin : position;
+                    if (shouldSoundStartPlaying && soundDef.pos != null) {
+                        soundPos = soundDef.pos.copy().rotate(orientation).add(soundPos);
+                    }
                     if (shouldSoundStartPlaying) {
-                        Point3D soundPos = soundDef.pos != null ? soundDef.pos.copy().rotate(orientation).add(position) : position;
-                        if (shouldSoundStartPlaying) {
-                            distance = soundPos.distanceTo(InterfaceManager.clientInterface.getClientPlayer().getPosition());
-                            if (soundDef.maxDistance != soundDef.minDistance) {
-                                shouldSoundStartPlaying = distance < soundDef.maxDistance && distance >= soundDef.minDistance;
-                            } else {
-                                shouldSoundStartPlaying = distance < SoundInstance.DEFAULT_MAX_DISTANCE;
-                            }
+                        distance = soundPos.distanceTo(InterfaceManager.clientInterface.getClientPlayer().getPosition());
+                        if (soundDef.maxDistance != soundDef.minDistance) {
+                            shouldSoundStartPlaying = distance < soundDef.maxDistance && distance >= soundDef.minDistance;
+                        } else {
+                            shouldSoundStartPlaying = distance < SoundInstance.DEFAULT_MAX_DISTANCE;
                         }
 
                         //Next, check if we have a conical restriction.
@@ -918,7 +926,12 @@ public abstract class AEntityD_Definable<JSONDefinition extends AJSONMultiModelP
                         //Sound should play.
                         //If we aren't playing, or are playing but aren't a looping sound, update.
                         if (playingSound == null || !soundDef.looping) {
-                            InterfaceManager.soundInterface.playQuickSound(new SoundInstance(this, soundDef));
+                            SoundInstance sound = new SoundInstance(this, soundDef);
+                            if (fixedOrigin != null) {
+                                sound.position.set(soundPos);
+                                sound.fixedPosition = true;
+                            }
+                            InterfaceManager.soundInterface.playQuickSound(sound);
                         }
                     } else {
                         if (soundDef.looping && playingSound != null) {
