@@ -1641,6 +1641,10 @@ public class PartGun extends APart {
                 return new ComputedVariable(this, variable, partialTicks -> Math.abs(prevInternalOrientation.angles.x - internalOrientation.angles.x) > 0.01 ? 1 : 0, false);
             case ("gun_yawing"):
                 return new ComputedVariable(this, variable, partialTicks -> Math.abs(prevInternalOrientation.angles.y - internalOrientation.angles.y) > 0.01 ? 1 : 0, false);
+            case ("gun_pitching_speed"):
+                return new ComputedVariable(this, variable, partialTicks -> Math.abs(internalOrientation.angles.x - prevInternalOrientation.angles.x), false);
+            case ("gun_yawing_speed"):
+                return new ComputedVariable(this, variable, partialTicks -> Math.abs(internalOrientation.angles.getClampedYDelta(prevInternalOrientation.angles.y)), false);
             case ("gun_cooldown"):
                 return new ComputedVariable(this, variable, partialTicks -> cooldownTimeRemaining > 0 ? 1 : 0, false);
             case ("gun_windup_time"):
