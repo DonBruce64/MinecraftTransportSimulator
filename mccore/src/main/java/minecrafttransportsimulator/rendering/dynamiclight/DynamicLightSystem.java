@@ -162,6 +162,7 @@ public final class DynamicLightSystem {
         try {
             if (world != lastWorld) {
                 lastWorld = world;
+                particleLights.clear();
                 owners.clear();
                 voxels.reset();
                 releaseField();
@@ -551,6 +552,11 @@ public final class DynamicLightSystem {
             }
         }
         return false;
+    }
+
+    /** Whether a shader pack is drawing color, outside its shadow map pass. */
+    public static boolean isShaderPackColorPass() {
+        return isShaderPackActive() && !isShaderShadowPass();
     }
 
     /** Returns whether the active shader loader is drawing its shadow map. */
