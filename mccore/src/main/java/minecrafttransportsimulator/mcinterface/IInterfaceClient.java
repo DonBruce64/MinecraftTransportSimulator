@@ -2,9 +2,11 @@ package minecrafttransportsimulator.mcinterface;
 
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import minecrafttransportsimulator.baseclasses.Point3D;
 import minecrafttransportsimulator.guis.components.AGUIBase;
+import minecrafttransportsimulator.packets.components.APacketBase;
 import minecrafttransportsimulator.systems.CameraSystem.CameraMode;
 
 /**
@@ -18,6 +20,21 @@ import minecrafttransportsimulator.systems.CameraSystem.CameraMode;
  * @author don_bruce
  */
 public interface IInterfaceClient {
+
+    /**
+     * True while playing back a recording (e.g. Flashback). No live server exists, so use recorded or cached data.
+     * Allways false elsewhere.
+     */
+    default boolean isReplayPlayback() {
+        return false;
+    }
+
+    /**
+     * Replay-only. Stores a packet for an entity that hasn't loaded in yet and applies it when it does load in.
+     * @param target
+     * @param packet
+     */
+    default void queueReplayPacket(UUID target, APacketBase packet) {}
 
     /**
      * Returns true if the game is paused.

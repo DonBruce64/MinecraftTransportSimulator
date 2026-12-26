@@ -36,6 +36,10 @@ public abstract class APacketEntity<EntityType extends AEntityA_Base> extends AP
     @Override
     public void handle(AWrapperWorld world) {
         EntityType entity = world.getEntity(uniqueUUID);
+        if (entity == null && world.isClient() && InterfaceManager.clientInterface.isReplayPlayback()) {
+            //In replays packets can arrive before the entity loads and aren't resent. Queue and apply when it loads.
+            InterfaceManager.clientInterface.queueReplayPacket(uniqueUUID, this);
+        }
         if (entity != null && handle(world, entity) && !world.isClient()) {
             InterfaceManager.packetInterface.sendToAllClients(this);
             if (entity instanceof ATileEntityBase) {

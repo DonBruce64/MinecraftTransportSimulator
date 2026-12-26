@@ -567,4 +567,8 @@ public class WrapperEntity implements IWrapperEntity {
         //@SubscribeEvent in a superclass when the subclass is also @EventBusSubscriber.
         WrapperPlayer.clearWrappersForLevel(event);
     }
+
+    public void setReplayRiding(AEntityB_Existing entityRiding) {
+        cachedEntityRiding = entityRiding;
+    }
 }

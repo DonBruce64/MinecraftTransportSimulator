@@ -57,7 +57,7 @@ public class WrapperAABBCollective extends AABB {
     @Override
     public boolean intersects(double otherMinX, double otherMinY, double otherMinZ, double otherMaxX, double otherMaxY, double otherMaxZ) {
         //CHeck super first, as that's the encompassing box.
-        if (super.intersects(otherMinX, otherMinY, otherMinZ, otherMaxX, otherMaxY, otherMaxZ)) {
+        if (!FlashbackCompat.pickingActive && super.intersects(otherMinX, otherMinY, otherMinZ, otherMaxX, otherMaxY, otherMaxZ)) {
             for (BoundingBox testBox : getBoxes()) {
                 if (otherMaxX > testBox.globalCenter.x - testBox.widthRadius && otherMinX < testBox.globalCenter.x + testBox.widthRadius && otherMaxY > testBox.globalCenter.y - testBox.heightRadius && otherMinY < testBox.globalCenter.y + testBox.heightRadius && otherMaxZ > testBox.globalCenter.z - testBox.depthRadius && otherMinZ < testBox.globalCenter.z + testBox.depthRadius) {
                     return true;
@@ -69,11 +69,14 @@ public class WrapperAABBCollective extends AABB {
 
     @Override
     public boolean contains(Vec3 vec) {
-        return this.intersects(vec.x, vec.y, vec.z, vec.x, vec.y, vec.z);
+        return !FlashbackCompat.pickingActive && this.intersects(vec.x, vec.y, vec.z, vec.x, vec.y, vec.z);
     }
 
     @Override
     public Optional<Vec3> clip(Vec3 vecA, Vec3 vecB) {
+        if (FlashbackCompat.pickingActive) {
+            return Optional.empty();
+        }
         //Check all the bounding boxes for collision to see if we hit one of them.
         Point3D start = new Point3D(vecA.x, vecA.y, vecA.z);
         Point3D end = new Point3D(vecB.x, vecB.y, vecB.z);
