@@ -2857,6 +2857,15 @@ public final class LegacyCompatSystem {
                 }
             }
 
+            // Engine accessories can also be named "roller". Only tread slots need a roller path.
+            if (!(definition instanceof AJSONPartProvider)) {
+                return;
+            }
+            List<JSONPartDefinition> slots = ((AJSONPartProvider) definition).parts;
+            if (slots == null || slots.stream().noneMatch(slot -> slot.types != null && slot.types.contains("ground_tread"))) {
+                return;
+            }
+
             //Now check for tread rollers.
             //We need to convert them into the new path system.
             List<String> leftRollers = new ArrayList<>();
