@@ -359,7 +359,7 @@ public class PartGun extends APart {
             if (currentController == null) {
                 //Coaxial guns share aiming control, but only the selected gun may fire.
                 for (PartGun gun : coaxialGuns) {
-                    if (!gun.isActiveVar.isActive || gun.isSpare) {
+                    if (!gun.isActiveVar.isActive || gun.isSpareVar.isActive) {
                         continue;
                     }
                     IWrapperEntity coaxialController = gun.getGunController();
