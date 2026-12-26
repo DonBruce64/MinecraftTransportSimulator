@@ -101,15 +101,6 @@ public class BuilderEntityLinkedSeat extends ABuilderEntityBase {
         }
     }
 
-    private void releaseReplayRider() {
-        WrapperEntity rider = (WrapperEntity) entity.rider;
-        if (entity.rider instanceof WrapperEntity && rider.getEntityRiding() == entity) {
-            rider.setReplayRiding(null);
-        }
-        entity.rider = null;
-    }
-
-
     @Override
     public void onRemovedFromLevel() {
         super.onRemovedFromLevel();
@@ -131,6 +122,7 @@ public class BuilderEntityLinkedSeat extends ABuilderEntityBase {
         }
     }
 
+    //In replays IV'S rider isn't correctly set to the vehicle's seat so this function fixes that.
     @Override
     protected void positionRider(Entity pPassenger, Entity.MoveFunction pCallback) {
         if (this.hasPassenger(pPassenger)) {
@@ -153,6 +145,7 @@ public class BuilderEntityLinkedSeat extends ABuilderEntityBase {
         }
     }
 
+    //No server to notify and the recording decided riders, so just clear local references.
     @Override
     protected void removePassenger(Entity passenger) {
         super.removePassenger(passenger);
@@ -176,5 +169,12 @@ public class BuilderEntityLinkedSeat extends ABuilderEntityBase {
             tag.putUUID("entityUUID", entity.uniqueUUID);
         }
         return tag;
+    }
+
+    private void releaseReplayRider() {
+        if (entity.rider instanceof WrapperEntity wrappedRider && wrappedRider.getEntityRiding() == entity) {
+            wrappedRider.setReplayRiding(null);
+        }
+        entity.rider = null;
     }
 }

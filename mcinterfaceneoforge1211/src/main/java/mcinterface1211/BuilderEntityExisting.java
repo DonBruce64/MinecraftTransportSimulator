@@ -160,7 +160,11 @@ public class BuilderEntityExisting extends ABuilderEntityBase {
                         FlashbackCompatClient.applyQueuedPackets(getUUID(), entity);
                         try {
                             entity.update();
-                        } catch (Exception ignored) {}
+                        } catch (Exception e) {
+                            InterfaceManager.coreInterface.logError("Failed to update entity in Flashback reply.");
+                            InterfaceManager.coreInterface.logError(e.getMessage());
+                            discard();
+                        }
                     }
                 } catch (Exception e) {
                     InterfaceManager.coreInterface.logError("Failed to load entity on builder from saved NBT.  Did a pack change?");
@@ -169,10 +173,6 @@ public class BuilderEntityExisting extends ABuilderEntityBase {
                 }
             }
         }
-    }
-
-    private static float partialTick() {
-        return Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true);
     }
 
     private boolean isReplayVehicle() {
@@ -210,7 +210,7 @@ public class BuilderEntityExisting extends ABuilderEntityBase {
             return super.getYHeadRot();
         }
         float prev = yawOf(entity.prevOrientation);
-        float yaw = prev + partialTick() * Mth.wrapDegrees(yawOf(entity.orientation) - prev);
+        float yaw = prev + FlashbackCompat.getPartialTick() * Mth.wrapDegrees(yawOf(entity.orientation) - prev);
         replayTrackYaw += Mth.wrapDegrees(yaw - replayTrackYaw);
         return replayTrackYaw;
     }
@@ -221,15 +221,7 @@ public class BuilderEntityExisting extends ABuilderEntityBase {
             return super.getXRot();
         }
         float prev = pitchOf(entity.prevOrientation);
-        return prev + partialTick() * (pitchOf(entity.orientation) - prev);
-    }
-
-    @Override
-    public void lerpTo(double x, double y, double z, float yRot, float xRot, int lerpSteps) {
-        if (isReplayVehicle()) {
-            return;
-        }
-        super.lerpTo(x, y, z, yRot, xRot, lerpSteps);
+        return prev + FlashbackCompat.getPartialTick() * (pitchOf(entity.orientation) - prev);
     }
 
     @Override

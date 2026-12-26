@@ -52,6 +52,7 @@ public class PacketEntityRiderChange extends APacketEntityInteract<AEntityB_Exis
     @Override
     protected boolean handle(AWrapperWorld world, AEntityB_Existing entity, IWrapperEntity rider) {
         if (world.isClient() && InterfaceManager.clientInterface.isReplayPlayback()) {
+            //Replays set riders from recorded data. Applying live rider packets would double set them.
             return false;
         }
         if (mount) {

@@ -21,10 +21,19 @@ import minecrafttransportsimulator.systems.CameraSystem.CameraMode;
  */
 public interface IInterfaceClient {
 
+    /**
+     * True while playing back a recording (e.g. Flashback). No live server exists, so use recorded or cached data.
+     * Allways false elsewhere.
+     */
     default boolean isReplayPlayback() {
         return false;
     }
 
+    /**
+     * Replay-only. Stores a packet for an entity that hasn't loaded in yet and applies it when it does load in.
+     * @param target
+     * @param packet
+     */
     default void queueReplayPacket(UUID target, APacketBase packet) {}
 
     /**

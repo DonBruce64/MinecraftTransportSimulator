@@ -10,6 +10,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+/**
+ * Replay-only packet from Flashback. Carries engine state/RPM, so playback matched the recording.
+ */
 public class PacketReplayEngines extends APacketBase {
     private final List<UUID> uuids;
     private final List<Boolean> running;

@@ -361,11 +361,8 @@ public class InterfaceRender implements IInterfaceRender {
                 matrixStack.translate(entity.position.x - renderCameraOffset.x, entity.position.y - renderCameraOffset.y, entity.position.z - renderCameraOffset.z);
                 if (FlashbackCompatClient.isGhost(entity)) {
                     FlashbackCompatClient.ghostPass = true;
-                    try {
-                        entity.render(blendingEnabled, partialTicks);
-                    } finally {
-                        FlashbackCompatClient.ghostPass = false;
-                    }
+                    entity.render(blendingEnabled, partialTicks);
+                    FlashbackCompatClient.ghostPass = false;
                 } else {
                     entity.render(blendingEnabled, partialTicks);
                 }

@@ -7,11 +7,12 @@ import java.lang.reflect.Method;
 public final class FlashbackImGui {
     private static Class<?> imGui;
     private static Class<?> imBoolean;
-    private static boolean initialized;
-    private static boolean failed;
+    private static boolean initialized = false;
+    //Set when any reflective call fails. ready() reports it so the UI disables itself.
+    private static boolean failed = false;
 
     public static boolean ready() {
-        if (!initialized) {
+        if (!initialized && !failed) {
             try {
                 imGui = Class.forName("imgui.moulberry90.ImGui");
                 imBoolean = Class.forName("imgui.moulberry90.type.ImBoolean");

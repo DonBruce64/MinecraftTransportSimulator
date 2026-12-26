@@ -91,6 +91,8 @@ public abstract class ABuilderEntityBase extends Entity {
             //I'm looking at YOU: The One Probe!
             if (needDataFromServer) {
                 if (FlashbackCompat.isReplayLevel(level())) {
+                    //In replays there is no server to request data from. Use FlashbackCompat's cached data if present
+                    //;after 10 ticks without it, fall back to the normal handshake.
                     CompoundTag cached = FlashbackCompatClient.DATA.get(getUUID());
                     if (cached != null) {
                         lastLoadedNBT = cached.copy();
@@ -125,6 +127,9 @@ public abstract class ABuilderEntityBase extends Entity {
 
     @Override
     public void lerpTo(double pX, double pY, double pZ, float pYRot, float pXRot, int pLerpSteps) {
+        if (FlashbackCompat.isReplayLevel(level())) {
+            super.lerpTo(pX, pY, pZ, pYRot, pXRot, pLerpSteps);
+        }
         //Overridden due to stupid tracker behavior.
     }
 

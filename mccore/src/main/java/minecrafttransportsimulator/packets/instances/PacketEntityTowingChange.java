@@ -57,6 +57,8 @@ public class PacketEntityTowingChange extends APacketEntity<AEntityG_Towable<?>>
                 hitchEntity.connectTrailer(connection, false);
             } else {
                 if (world.isClient() && InterfaceManager.clientInterface.isReplayPlayback()) {
+                    //In replays the other vehicle may not be loaded yet. Keep the connection pending
+                    //so it links when it loads. A disconnect past the real list size cancels a pending one.
                     hitchEntity.addPendingTowingConnection(connection);
                 }
                 return false;

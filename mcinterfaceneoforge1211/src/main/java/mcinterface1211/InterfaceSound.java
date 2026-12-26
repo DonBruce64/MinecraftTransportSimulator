@@ -478,8 +478,8 @@ public class InterfaceSound implements IInterfaceSound {
         }
     }
 
-    public static void resetForNewAudioDevice() {
-        InterfaceManager.coreInterface.logError("IV ADUIO RESET ctx=" + ALC10.alcGetCurrentContext());
+    @SubscribeEvent
+    public static void onSoundEngineLoad(SoundEngineLoadEvent event) {
         for (SoundInstance sound : playingSounds) {
             sound.entity.sounds.remove(sound);
         }
@@ -493,10 +493,5 @@ public class InterfaceSound implements IInterfaceSound {
         sourceGetFailures = 0;
         postedSoundWarning = false;
         isSystemPaused = false;
-    }
-
-    @SubscribeEvent
-    public static void onSoundEngineLoad(SoundEngineLoadEvent event) {
-        InterfaceSound.resetForNewAudioDevice();
     }
 }

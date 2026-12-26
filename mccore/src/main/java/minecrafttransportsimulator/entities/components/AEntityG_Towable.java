@@ -102,6 +102,7 @@ public abstract class AEntityG_Towable<JSONDefinition extends AJSONPartProvider>
         //them from the listing of entities to find.
         //Only do this once a second, and if we hit 5 seconds, bail.
         //We do this linking both ways, as we don't know if the towed vehicle or the towing vehicle will load first.
+        //In replays, connections come from recorded packets, not NBT. Clear saved ones to avoid duplication.
         if (savedTowingConnections != null && world.isClient() && InterfaceManager.clientInterface.isReplayPlayback()) {
             savedTowingConnections.clear();
         }
@@ -519,6 +520,9 @@ public abstract class AEntityG_Towable<JSONDefinition extends AJSONPartProvider>
         }
         return false;
     }
+
+    //Replay-only. Holds connection that can't link yet, since there's no NBT to load them from.
+    //Add and remove manually via packets.
 
     public void addPendingTowingConnection(TowingConnection connection) {
         savedTowingConnections.add(connection);

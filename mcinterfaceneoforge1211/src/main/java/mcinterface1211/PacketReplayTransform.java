@@ -9,6 +9,10 @@ import minecrafttransportsimulator.packets.components.APacketBase;
 
 import java.util.UUID;
 
+/**
+ * Replay-only packet from Flashback. Carries vehicle position, angles, velocity and motion,
+ * so playback matched the recording.
+ */
 public class PacketReplayTransform extends APacketBase {
     private final UUID entityUUID;
     private final Point3D position;

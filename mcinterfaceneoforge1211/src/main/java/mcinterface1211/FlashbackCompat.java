@@ -2,6 +2,7 @@ package mcinterface1211;
 
 import minecrafttransportsimulator.entities.instances.EntityVehicleF_Physics;
 import minecrafttransportsimulator.mcinterface.AWrapperWorld;
+import net.minecraft.client.Minecraft;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
@@ -27,6 +28,10 @@ public class FlashbackCompat {
 
     public static boolean isVehicle(Entity entity) {
         return entity instanceof BuilderEntityExisting && ((BuilderEntityExisting) entity).entity instanceof EntityVehicleF_Physics;
+    }
+
+    public static float getPartialTick() {
+        return Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true);
     }
 
 }

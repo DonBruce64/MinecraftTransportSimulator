@@ -155,10 +155,6 @@ public class WrapperEntity implements IWrapperEntity {
         }
     }
 
-    public void setReplayRiding(AEntityB_Existing entityRiding) {
-        cachedEntityRiding = entityRiding;
-    }
-
     @Override
     public double getVerticalScale() {
         AEntityB_Existing riding = getEntityRiding();
@@ -564,5 +560,9 @@ public class WrapperEntity implements IWrapperEntity {
         //Also clean up player wrappers here, since NeoForge 1.21 doesn't allow
         //@SubscribeEvent in a superclass when the subclass is also @EventBusSubscriber.
         WrapperPlayer.clearWrappersForLevel(event);
+    }
+
+    public void setReplayRiding(AEntityB_Existing entityRiding) {
+        cachedEntityRiding = entityRiding;
     }
 }
