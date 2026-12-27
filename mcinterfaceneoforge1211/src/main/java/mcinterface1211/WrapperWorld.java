@@ -595,7 +595,11 @@ public class WrapperWorld extends AWrapperWorld {
                     if (!world.isEmptyBlock(pos)) {
                         BlockState state = world.getBlockState(pos);
                         VoxelShape collisionShape = state.getCollisionShape(world, pos).move(i, j, k);
-                        if (!collisionShape.isEmpty() && Shapes.joinIsNotEmpty(mcShape, collisionShape, BooleanOp.AND) && !state.is(BlockTags.LEAVES)) {
+                        if (LittleTilesCollision.supports(state, collisionShape)) {
+                            if (!state.is(BlockTags.LEAVES) && LittleTilesCollision.collect(collisionShape, mcBox, collisionMotion, mutableCollidingAABBs)) {
+                                box.collidingBlockPositions.add(new Point3D(i, j, k));
+                            }
+                        } else if (!collisionShape.isEmpty() && Shapes.joinIsNotEmpty(mcShape, collisionShape, BooleanOp.AND) && !state.is(BlockTags.LEAVES)) {
                             mutableCollidingAABBs.addAll(collisionShape.toAabbs());
                             box.collidingBlockPositions.add(new Point3D(i, j, k));
                         }
@@ -688,7 +692,12 @@ public class WrapperWorld extends AWrapperWorld {
                             BlockState state = world.getBlockState(pos);
                             VoxelShape collisionShape = state.getCollisionShape(world, pos).move(i, j, k);
                             if (!state.is(BlockTags.LEAVES)) {
-                                if (collisionShape != null && !collisionShape.isEmpty() && Shapes.joinIsNotEmpty(mcShape, collisionShape, BooleanOp.AND)) {
+                                if (LittleTilesCollision.supports(state, collisionShape)) {
+                                    // A miss above a slope does not make the entire block air for the next box.
+                                    if (LittleTilesCollision.collect(collisionShape, mcBox, null, null)) {
+                                        return true;
+                                    }
+                                } else if (!collisionShape.isEmpty() && Shapes.joinIsNotEmpty(mcShape, collisionShape, BooleanOp.AND)) {
                                     return true;
                                 } else {
                                     knownAirBlocks.add(pos);
