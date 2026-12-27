@@ -414,6 +414,10 @@ public class RenderableModelObject {
 
     /** The alpha of a {@code blendedAnimations} object from its switchbox's last visibility value. */
     private float getBlendedAlpha() {
+        // Overlays may render before a visibility animation runs. Keep the layer's own alpha.
+        if (switchbox == null || switchbox.lastVisibilityClock == null) {
+            return 1;
+        }
         double min = switchbox.lastVisibilityClock.animation.clampMin;
         double max = switchbox.lastVisibilityClock.animation.clampMax;
         if (switchbox.lastVisibilityValue <= min) {
