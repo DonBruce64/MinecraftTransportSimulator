@@ -171,9 +171,16 @@ public abstract class APacketBase {
      * Helper method to write a pack item to the buffer.
      */
     protected static void writeItemToBuffer(AItemPack<?> item, ByteBuf buf) {
-        writeStringToBuffer(item.definition.packID, buf);
-        writeStringToBuffer(item.definition.systemName, buf);
-        writeStringToBuffer(item instanceof AItemSubTyped ? ((AItemSubTyped<?>) item).subDefinition.subName : "", buf);
+        if (item != null && item.definition != null) {
+            writeStringToBuffer(item.definition.packID != null ? item.definition.packID : "", buf);
+            writeStringToBuffer(item.definition.systemName != null ? item.definition.systemName : "", buf);
+            String subName = item instanceof AItemSubTyped && ((AItemSubTyped<?>) item).subDefinition != null ? ((AItemSubTyped<?>) item).subDefinition.subName : "";
+            writeStringToBuffer(subName != null ? subName : "", buf);
+        } else {
+            writeStringToBuffer("", buf);
+            writeStringToBuffer("", buf);
+            writeStringToBuffer("", buf);
+        }
     }
 
     /**
@@ -181,7 +188,10 @@ public abstract class APacketBase {
      */
     @SuppressWarnings("unchecked")
     protected static <T extends AItemPack<?>> T readItemFromBuffer(ByteBuf buf) {
-        return (T) PackParser.getItem(readStringFromBuffer(buf), readStringFromBuffer(buf), readStringFromBuffer(buf));
+        String packID = readStringFromBuffer(buf);
+        String systemName = readStringFromBuffer(buf);
+        String subName = readStringFromBuffer(buf);
+        return packID.isEmpty() || systemName.isEmpty() ? null : (T) PackParser.getItem(packID, systemName, subName);
     }
 
     /**

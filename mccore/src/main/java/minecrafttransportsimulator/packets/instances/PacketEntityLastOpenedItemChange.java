@@ -33,7 +33,10 @@ public class PacketEntityLastOpenedItemChange extends APacketEntity<AEntityD_Def
 
     @Override
     public boolean handle(AWrapperWorld world, AEntityD_Definable<?> entity) {
-        entity.lastOpenedItem = lastOpenendItem;
-        return true;
+        if (lastOpenendItem != null) {
+            entity.lastOpenedItem = lastOpenendItem;
+            return true;
+        }
+        return false;
     }
 }
