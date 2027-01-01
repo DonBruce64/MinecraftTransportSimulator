@@ -12,6 +12,7 @@ import minecrafttransportsimulator.blocks.components.ABlockBase.Axis;
 import minecrafttransportsimulator.entities.components.AEntityF_Multipart;
 import minecrafttransportsimulator.entities.instances.EntityVehicleF_Physics;
 import minecrafttransportsimulator.entities.instances.PartGun;
+import minecrafttransportsimulator.jsondefs.AJSONItem.General;
 import minecrafttransportsimulator.jsondefs.JSONBullet;
 import minecrafttransportsimulator.jsondefs.JSONBullet.BulletType;
 import minecrafttransportsimulator.jsondefs.JSONCollisionGroup.CollisionType;
@@ -23,7 +24,7 @@ import minecrafttransportsimulator.systems.LanguageSystem;
 import minecrafttransportsimulator.systems.LanguageSystem.LanguageEntry;
 
 /**
- * Custom explosion class for bullets.  Provides elliptical blast radii, per-target-type damage,
+ * Custom explosions for bullets and destroyed vehicles or parts. Provides elliptical blast radii, per-target-type damage,
  * irregular block destruction, AoE armor penetration, knockback,
  * and lingering potion effects.
  * Replaces vanilla Minecraft explosions when blastDamage is set on a bullet definition.
@@ -42,8 +43,8 @@ public class Explosion {
 
     private final AWrapperWorld world;
     private final Point3D position;
-    private final PartGun gun;
-    private final JSONBullet.Bullet bulletDef;
+    private final AEntityF_Multipart<?> source;
+    private final boolean isBulletExplosion;
     private final IWrapperEntity entityResponsible;
     private final LanguageEntry deathLanguage;
     private final boolean isIncendiary;
@@ -80,8 +81,9 @@ public class Explosion {
     public Explosion(AWrapperWorld world, Point3D position, PartGun gun) {
         this.world = world;
         this.position = position.copy();
-        this.gun = gun;
-        this.bulletDef = gun.lastLoadedBullet.definition.bullet;
+        this.source = gun;
+        this.isBulletExplosion = true;
+        JSONBullet.Bullet bulletDef = gun.lastLoadedBullet.definition.bullet;
         this.entityResponsible = gun.lastController;
         this.deathLanguage = entityResponsible != null ? LanguageSystem.DEATH_EXPLOSION_PLAYER : LanguageSystem.DEATH_EXPLOSION_NULL;
         this.isIncendiary = bulletDef.types.contains(BulletType.INCENDIARY);
@@ -123,14 +125,63 @@ public class Explosion {
         this.armorPenRadiusY = bulletDef.armorPenRadiusY != 0 ? bulletDef.armorPenRadiusY : resolvedPenRadiusXZ;
     }
 
+    private Explosion(AEntityF_Multipart<?> component, Point3D position) {
+        this.world = component.world;
+        this.position = position.copy();
+        this.source = component;
+        this.isBulletExplosion = false;
+        this.entityResponsible = null;
+        this.deathLanguage = LanguageSystem.DEATH_EXPLOSION_NULL;
+        this.isIncendiary = false;
+
+        General general = component.definition.general;
+        this.blastDamage = general.blastDamage;
+        this.knockback = general.knockback;
+        this.blastRadiusXZ = general.blastRadiusXZ;
+        this.blastRadiusY = general.blastRadiusY > 0 ? general.blastRadiusY : blastRadiusXZ;
+        this.blastStrength = general.blastStrength;
+        this.blastStrengthRadiusXZ = general.blastStrengthRadiusXZ;
+        this.blastStrengthY = general.blastStrengthY;
+
+        //Components use uniform damage types and have no bullet-specific effects.
+        this.maxDamageRadius = 0;
+        this.maxStrengthRadius = 0;
+        this.blastDamageVsVehicles = 0;
+        this.blastDamageVsAircraft = 0;
+        this.blastDamageVsGround = 0;
+        this.blastDamageVsLiving = 0;
+        this.effects = null;
+        this.armorPenetration = 0;
+        this.armorPenRadiusXZ = 0;
+        this.armorPenRadiusY = 0;
+        this.maxPenRadius = 0;
+    }
+
+    /** A totaled vehicle may remain in the world. Parts must actually be removed. */
+    public static void explodeComponent(AEntityF_Multipart<?> component, Point3D position) {
+        if (component.isValid && !(component instanceof EntityVehicleF_Physics && component.outOfHealth)) {
+            return;
+        }
+        if (component.world.isClient() || !Boolean.TRUE.equals(component.definition.general.canExplode) || !ConfigSystem.settings.damage.vehicleExplosions.value) {
+            return;
+        }
+        new Explosion(component, position).doExplosion();
+    }
+
     /**
      * Executes the explosion: damages entities, destroys blocks, and schedules lingering effects.
      */
     public void doExplosion() {
-        if (blastRadiusXZ > 0) {
-            doEntityDamage();
+        boolean damageEntities = isBulletExplosion || blastDamage > 0;
+        if (blastRadiusXZ > 0 && (damageEntities || knockback != 0)) {
+            BoundingBox blastBounds = new BoundingBox(position, blastRadiusXZ, blastRadiusY, blastRadiusXZ);
+            if (damageEntities) {
+                doVehicleDamage(blastBounds);
+            }
+            doLivingEntityDamage(blastBounds);
         }
-        if (blastStrength > 0 && ConfigSystem.settings.damage.bulletBlockBreaking.value && !isExplosionSubmerged()) {
+        boolean breakBlocks = isBulletExplosion ? ConfigSystem.settings.damage.bulletBlockBreaking.value : ConfigSystem.settings.damage.vehicleBlockBreaking.value;
+        if (blastStrength > 0 && breakBlocks && !isExplosionSubmerged()) {
             doBlockDamage();
         }
         if (effects != null && !effects.isEmpty() && remainingEffectTicks > 0) {
@@ -138,17 +189,14 @@ public class Explosion {
         }
     }
 
-    /**
-     * Damages vehicles and living entities within the blast radius.
-     * Applies knockback pushing entities away from the explosion center.
-     */
-    private void doEntityDamage() {
-        BoundingBox blastBounds = new BoundingBox(position, blastRadiusXZ, blastRadiusY, blastRadiusXZ);
-
-        //Damage vehicles.
+    private void doVehicleDamage(BoundingBox blastBounds) {
         List<AEntityF_Multipart<?>> multiparts = new ArrayList<>();
         world.populateWithEntitiesInBounds(multiparts, blastBounds);
         for (AEntityF_Multipart<?> multipart : multiparts) {
+            //An earlier hit may already have destroyed another vehicle in this snapshot.
+            if (multipart == source || !multipart.isValid || (!isBulletExplosion && multipart.ignoreExplosiveDamage())) {
+                continue;
+            }
             if (multipart instanceof EntityVehicleF_Physics) {
                 EntityVehicleF_Physics vehicle = (EntityVehicleF_Physics) multipart;
                 BlastHit blastHit = getBestVehicleBlastHit(vehicle, blastBounds);
@@ -169,7 +217,10 @@ public class Explosion {
                 }
 
                 double damageAmount = baseDamage * blastHit.falloff;
-                Damage damage = new Damage(damageAmount, blastHit.box, gun, entityResponsible, deathLanguage).setExplosive().ignoreCooldown().bypassIgnoredExplosiveDamage();
+                Damage damage = new Damage(damageAmount, blastHit.box, source, entityResponsible, deathLanguage).setExplosive().ignoreCooldown();
+                if (isBulletExplosion) {
+                    damage.bypassIgnoredExplosiveDamage();
+                }
 
                 //Apply knockback away from explosion center.
                 if (knockback != 0) {
@@ -199,8 +250,9 @@ public class Explosion {
                 vehicle.attack(damage);
             }
         }
+    }
 
-        //Damage living entities (mobs/players).
+    private void doLivingEntityDamage(BoundingBox blastBounds) {
         List<IWrapperEntity> entities = world.getEntitiesWithin(blastBounds);
         for (IWrapperEntity entity : entities) {
             Point3D entityPos = entity.getPosition();
@@ -219,7 +271,7 @@ public class Explosion {
 
             float baseDamage = blastDamageVsLiving != 0 ? blastDamageVsLiving : blastDamage;
             double damageAmount = baseDamage * damageFalloff;
-            Damage damage = new Damage(damageAmount, blastBounds, gun, entityResponsible, deathLanguage).setExplosive().ignoreCooldown();
+            Damage damage = new Damage(damageAmount, blastBounds, source, entityResponsible, deathLanguage).setExplosive().ignoreCooldown();
 
             //Apply MC-style knockback: use entity eye height for the Y delta, creating natural upward arcs.
             //In vanilla MC, the vector goes from explosion center to the entity's eye position,
@@ -250,7 +302,12 @@ public class Explosion {
                 damage.isFire = true;
             }
 
-            entity.attack(damage);
+            if (isBulletExplosion || damageAmount > 0) {
+                entity.attack(damage);
+            } else if (damage.knockback != null) {
+                //Knockback alone must not trigger hurt events or reset damage cooldowns.
+                entity.applyMotion(damage.knockback);
+            }
         }
     }
 
@@ -596,7 +653,7 @@ public class Explosion {
 
             double falloff = getEllipticalFalloff(dx, dy, dz, blastRadiusXZ, blastRadiusY, maxDamageRadius);
             if (falloff > 0 && getBlastExposure(entity.getBounds()) > 0) {
-                Damage effectDamage = new Damage(0, blastBounds, gun, entityResponsible, deathLanguage).setExplosive().ignoreCooldown();
+                Damage effectDamage = new Damage(0, blastBounds, source, entityResponsible, deathLanguage).setExplosive().ignoreCooldown();
                 effectDamage.effects = effects;
                 entity.attack(effectDamage);
             }
@@ -652,6 +709,10 @@ public class Explosion {
                 double dz = testPoint.z - position.z;
                 double falloff = getEllipticalFalloff(dx, dy, dz, blastRadiusXZ, blastRadiusY, maxDamageRadius);
                 if (falloff > 0 && (bestHit == null || falloff > bestHit.falloff)) {
+                    //The cached box list can still contain a part removed earlier in this tick.
+                    if (!isBulletExplosion && !vehicle.collisionBoxes.contains(box) && vehicle.getPartWithBox(box) == null) {
+                        continue;
+                    }
                     falloff *= getBlastExposure(box);
                     if (falloff <= 0 || (bestHit != null && falloff <= bestHit.falloff)) {
                         continue;

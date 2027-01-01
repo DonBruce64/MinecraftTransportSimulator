@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import minecrafttransportsimulator.baseclasses.BoundingBox;
 import minecrafttransportsimulator.baseclasses.ComputedVariable;
+import minecrafttransportsimulator.baseclasses.Explosion;
 import minecrafttransportsimulator.baseclasses.NavBeacon;
 import minecrafttransportsimulator.baseclasses.Point3D;
 import minecrafttransportsimulator.entities.components.AEntityD_Definable;
@@ -202,17 +203,28 @@ public abstract class AEntityVehicleE_Powered extends AEntityVehicleD_Moving {
         radarsTracking.removeIf(tracker -> !tracker.isValid || (!tracker.aircraftOnRadar.contains(this) && !tracker.groundersOnRadar.contains(this)));
         gunsLockedOn.removeIf(gun -> !gun.isValid || gun.engineTarget == null || gun.engineTarget.vehicleOn != this);
 
-        //If we are supposed to de-spawn, do so.
-        if (outOfHealth && ConfigSystem.settings.general.vehicleDeathDespawnTime.value > 0) {
+        //The server timer controls wreck removal independently of the damage_totaled transition.
+        if (isValid && !world.isClient() && outOfHealth && ConfigSystem.settings.general.vehicleDeathDespawnTime.value > 0) {
             if (++ticksOutOfHealth > ConfigSystem.settings.general.vehicleDeathDespawnTime.value * 20) {
                 remove();
             }
+        } else {
+            ticksOutOfHealth = 0;
         }
         world.endProfiling();
     }
 
     @Override
+    protected void onHealthDepleted() {
+        Explosion.explodeComponent(this, position);
+    }
+
+    @Override
     public void destroy(BoundingBox box) {
+        if (!isValid || world.isClient()) {
+            return;
+        }
+
         //Spawn instruments in the world.
         for (ItemInstrument instrument : instruments) {
             if (instrument != null) {
@@ -220,21 +232,22 @@ public abstract class AEntityVehicleE_Powered extends AEntityVehicleD_Moving {
             }
         }
 
-        //Oh, and add explosions.  Because those are always fun.
-        //Note that this is done after spawning all parts here and in the super call,
-        //so although all parts are DROPPED, not all parts may actually survive the explosion.
-        if (ConfigSystem.settings.damage.vehicleExplosions.value) {
+        //Only vehicles without an explicit setting use the original fuel and cargo explosion.
+        if (definition.general.canExplode == null && ConfigSystem.settings.damage.vehicleExplosions.value) {
             double explosivePower = 0;
             for (APart part : allParts) {
-                if (part instanceof PartInteractable) {
+                if (part instanceof PartInteractable && !Boolean.FALSE.equals(part.definition.general.canExplode)) {
                     explosivePower += ((PartInteractable) part).getExplosiveContribution();
                 }
             }
             world.spawnExplosion(box.globalCenter, explosivePower + fuelTank.getExplosiveness() + 1D, ConfigSystem.settings.damage.vehicleBlockBreaking.value, ConfigSystem.settings.damage.vehicleBlockBreaking.value);
         }
 
-        //Now call super, since super might modify parts.
+        //A destructive crash can bypass health loss. A wreck has already handled its explosion.
         super.destroy(box);
+        if (!outOfHealth) {
+            Explosion.explodeComponent(this, box.globalCenter);
+        }
     }
 
     @Override

@@ -7,6 +7,7 @@ import minecrafttransportsimulator.baseclasses.AnimationSwitchbox;
 import minecrafttransportsimulator.baseclasses.BoundingBox;
 import minecrafttransportsimulator.baseclasses.ComputedVariable;
 import minecrafttransportsimulator.baseclasses.Damage;
+import minecrafttransportsimulator.baseclasses.Explosion;
 import minecrafttransportsimulator.baseclasses.Point3D;
 import minecrafttransportsimulator.baseclasses.RotationMatrix;
 import minecrafttransportsimulator.baseclasses.TransformationMatrix;
@@ -355,15 +356,14 @@ public abstract class APart extends AEntityF_Multipart<JSONPart> {
                 //Need to re-create damage object to use on entity.  Use null for box since we want to hurt the core entity.
                 masterEntity.attack(new Damage(damage, definition.generic.forwardsDamageMultiplier, null));
             }
-            if (outOfHealth) {
+            if (isValid && outOfHealth) {
                 if (definition.generic.destroyable) {
                     destroy(damage.box);
-                    world.spawnExplosion(position, 0F, false, false);
-                } else {
-                    isActiveVar.setActive(false, false);
-                    if (rider != null) {
-                        removeRider();
+                    if (definition.general.canExplode == null) {
+                        world.spawnExplosion(position, 0F, false, false);
                     }
+                } else {
+                    disablePart();
                 }
             }
         }
@@ -375,8 +375,32 @@ public abstract class APart extends AEntityF_Multipart<JSONPart> {
 
     @Override
     public void destroy(BoundingBox box) {
-        //Don't remove normally, remove as a part.
-        entityOn.removePart(this, true, true);
+        destroyPart(true);
+    }
+
+    private void disablePart() {
+        isActiveVar.setActive(false, false);
+        if (rider != null) {
+            removeRider();
+        }
+    }
+
+    protected final void destroyPart(boolean doFinalTick) {
+        if (!isValid || world.isClient()) {
+            return;
+        }
+        //Crashes and overheating can cause a failure before normal damage exhausts the part's health.
+        if (definition.general.canExplode != null && !definition.generic.destroyable) {
+            if (definition.general.health > 0) {
+                damageVar.setTo(definition.general.health, true);
+                outOfHealth = true;
+                disablePart();
+            }
+            return;
+        }
+
+        entityOn.removePart(this, doFinalTick, true);
+        Explosion.explodeComponent(this, position);
     }
 
     @Override

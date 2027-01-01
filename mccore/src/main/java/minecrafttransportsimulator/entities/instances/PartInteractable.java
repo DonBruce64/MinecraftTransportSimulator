@@ -151,7 +151,8 @@ public final class PartInteractable extends APart {
     @Override
     public void attack(Damage damage) {
         super.attack(damage);
-        if (!damage.isWater && damage.amount > 25 && (!outOfHealth || definition.generic.destroyable)) {
+        //The old single-hit threshold must not bypass configured health or destroy an already removed part.
+        if (isValid && !damage.isWater && damage.amount > 25 && !outOfHealth && (definition.general.canExplode == null || definition.general.health == 0)) {
             destroy(damage.box);
         }
     }
@@ -169,19 +170,19 @@ public final class PartInteractable extends APart {
 
     @Override
     public void destroy(BoundingBox box) {
-        double explosivePower = getExplosiveContribution();
-        if (explosivePower > 0 && isValid) {
-            super.destroy(box);
-            if (!definition.interactable.hasBlowoutPanels) {
-                masterEntity.destroy(masterEntity.boundingBox);
-                if (ConfigSystem.settings.damage.vehicleExplosions.value) {
-                    world.spawnExplosion(position, explosivePower, ConfigSystem.settings.damage.vehicleBlockBreaking.value, ConfigSystem.settings.damage.vehicleBlockBreaking.value);
-                } else {
-                    world.spawnExplosion(position, 0F, false, false);
-                }
+        if (!isValid || world.isClient()) {
+            return;
+        }
+        //An explicit setting replaces the legacy cargo explosion and its forced vehicle destruction.
+        double explosivePower = definition.general.canExplode == null && !definition.interactable.hasBlowoutPanels ? getExplosiveContribution() : 0;
+        super.destroy(box);
+        if (explosivePower > 0) {
+            masterEntity.destroy(masterEntity.boundingBox);
+            if (ConfigSystem.settings.damage.vehicleExplosions.value) {
+                world.spawnExplosion(position, explosivePower, ConfigSystem.settings.damage.vehicleBlockBreaking.value, ConfigSystem.settings.damage.vehicleBlockBreaking.value);
+            } else {
+                world.spawnExplosion(position, 0F, false, false);
             }
-        } else {
-            super.destroy(box);
         }
     }
 
